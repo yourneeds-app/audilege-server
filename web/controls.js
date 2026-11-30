@@ -128,18 +128,57 @@ async function queueSheet(){
   }
   if(!box.children.length)box.append(el("p",tr("Die Warteschlange ist leer.")));
 }
-async function advanceQueue(){
-  if(!current)return;const old=current;
-  const state=await players({kind:"queue",book:old.id,remove:true});if(old!==current)return;
-  const id=state.items.find(i=>i.kind==="queue")?.book,b=books.find(b=>b.id===id);
-  if(b){await openReader(b,true,"listen",!playerVisible());if(current?.id===b.id)await media.play();}
+async function finishTitle(playNext){
+  if(!publication||loading)return;
+  const book=current,wasVisible=playerVisible(),wasAudio=!isPaged(),request=++readerRequest;
+  dirty=true;
+  queueProgress(true);
+  // Release the player synchronously before queued pause/ended events can save another position.
+  const saved=closeReader();
+  await saved;
+  if(request!==readerRequest||current)return;
+  let next;
+  if(wasAudio){
+    try{
+      const state=await players({kind:"queue",book:book.id,remove:true});
+      const nextId=state.items.find(item=>item.kind==="queue")?.book;
+      if(playNext)next=books.find(item=>item.id===nextId);
+    }catch(error){hint(error);}
+  }
+  if(request!==readerRequest||current)return;
+  const atPlayer=wasVisible&&playerVisible()&&detailBook?.id===book.id;
+  if(next){
+    await openReader(next,true,"listen",!atPlayer);
+    if(current?.id===next.id)await media.play();
+    return;
+  }
+  if(atPlayer){
+    resetShelf();shelfPage="start";
+    show("shelf",false);rememberRoute("shelf",null,null,true);
+  }
+  await refresh();
 }
 const queueNav=action(tr("Als Nächstes"),queueSheet);queueNav.dataset.symbol="☷";queueNav.setAttribute("aria-label",tr("Als Nächstes"));queueNav.title=tr("Als Nächstes");$("statsNav").before(queueNav);
 const options=$("reader").querySelector(".more div");
 const enqueueButton=action(tr("Zu „Als Nächstes“ hinzufügen"),async()=>{await players({book:detailBook.id,kind:"queue"});await queueSheet();});
-const playedButton=action(tr("Gespielt / Ungespielt"),async()=>{
-  const id=detailBook.id,state=await players(),played=state.items.some(x=>x.kind==="played"&&x.book===id),box=sheet(tr("Wiedergabestatus"));
-  box.append(tool(played?tr("Als ungespielt markieren"):tr("Als gespielt markieren"),async()=>{await players({book:id,kind:"played",remove:played});studio.close();await refresh();}));
+const playedButton=action("",async()=>{
+  const book=detailBook;
+  playedButton.disabled=true;
+  try{
+    if(current?.id===book.id&&!book.played){
+      await closeReader();
+      if(detailBook===book&&!$("reader").hidden)displayBook(book,false);
+    }
+    await players({book:book.id,kind:"played",remove:Boolean(book.played)});
+    await refresh();
+    if(detailBook===book&&!$("reader").hidden){
+      const updated=books.find(item=>item.id===book.id);
+      if(updated)displayBook(updated,playerVisible(),false);
+    }
+  }catch(error){
+    if(detailBook===book)configureBook(book);
+    throw error;
+  }
 });
 options.append(enqueueButton,playedButton);
 function speakPassage(){

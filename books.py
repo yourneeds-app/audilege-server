@@ -261,6 +261,7 @@ def audio_epub(target, tracks, title, author, *, linked=False, title_folder="", 
     """Give the current Android reader seekable audio chapters in an EPUB media overlay."""
     items, spine, timings = [], [], []
     fields={}
+    has_picture=False
     with zipfile.ZipFile(target, "w") as z:
         z.writestr("mimetype", "application/epub+zip")
         z.writestr("META-INF/container.xml", '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
@@ -273,18 +274,19 @@ def audio_epub(target, tracks, title, author, *, linked=False, title_folder="", 
                     title = audiobook_title(tags.get("album"), title_folder)
                 title=title or fields.pop("title","") or Path(label).stem
                 author=author or fields.pop("author","")
+            if not has_picture:
+                picture=None
                 if podcast is None:
                     picture=track_picture(track,metadata)
-                else:
-                    picture=None
-                    if art:=podcast.get("art"):
-                        mime,image=art
-                        extension={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[mime]
-                        picture=("cover."+extension,mime,image)
+                elif i==0 and (art:=podcast.get("art")):
+                    mime,image=art
+                    extension={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[mime]
+                    picture=("cover."+extension,mime,image)
                 if picture:
                     cover,mime,image=picture
                     z.writestr(cover,image)
                     items.append(f'<item id="cover" href="{cover}" media-type="{mime}" properties="cover-image"/>')
+                    has_picture=True
             duration = float(metadata["format"]["duration"])
             if not any(s["codec_type"]=="audio" for s in metadata["streams"]) or not math.isfinite(duration) or duration <= 0:
                 raise ValueError("Die Datei enthält keine gültige Tonspur.")

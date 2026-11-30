@@ -55,3 +55,4 @@ nav button{display:flex;align-items:center;gap:.8rem;padding:.7rem 1rem;border-r
 @media(max-width:850px){.podLayout {grid-template-columns:1fr}}
 @media(max-width:700px){#reader[data-mode=along] #player {left:50%;width:min(36rem,calc(100% - 1.2rem))}.readerTop {gap:.4rem;margin-bottom:1rem}.readerTop #back {margin:0}}
 @media(max-width:575px){#detailHero,#reader[data-mode=listen] .player {grid-template-columns:1fr;gap:1.1rem}.coverStage {padding:1rem}#detailArt .art {height:12rem}.playerArt.coverStage .art{width:11rem}#readerTitle,#audioTitle {font-size:2rem}.modeActions {margin:.8rem 0}.episodeRow {gap:.5rem}.transport {gap:.25rem}.transport label{font-size:.8rem}}
+.catalogueMatch{display:flex;align-items:center;gap:.5rem;margin:.3rem 0}.catalogueMatch .match{flex:1;min-width:0;margin:0}.catalogueMatch>button+button{max-width:8rem}

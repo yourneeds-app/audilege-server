@@ -175,6 +175,12 @@ def run_job(lib,job,c,owner,ids,kinds,changed=False,auto_apply=False):
                 admin=db.execute("SELECT is_admin AND enabled FROM users WHERE id=?",(owner,)).fetchone()
                 if not admin or not admin[0] or config(db)!=c:raise ValueError("Konfiguration oder Administratorzugriff geändert.")
                 fields=book_fields(db,book)
+                missing_cover = "cover" in kinds and fields["category"] != "podcast" and db.execute(
+                    """SELECT NOT (EXISTS (SELECT 1 FROM book_covers WHERE book=b.id)
+                        OR EXISTS (SELECT 1 FROM role_covers WHERE book=b.id)
+                        OR EXISTS (SELECT 1 FROM scanned_covers WHERE book=b.id AND mime IS NOT NULL)
+                        OR coalesce(e.cover,'')!='')
+                        FROM books b JOIN editions e ON e.id=b.edition WHERE b.id=?""",(book,)).fetchone()[0]
                 from scanner import folder_series, shelf_location
                 roots=dict(db.execute("SELECT key,value FROM server_settings WHERE key IN ('linked_folder','media_folder')"))
                 paths=[("collection",Path(roots["linked_folder"]))] if roots.get("linked_folder") else []
@@ -187,7 +193,10 @@ def run_job(lib,job,c,owner,ids,kinds,changed=False,auto_apply=False):
                 return (item["author"].casefold()==fields["author"].casefold(),difflib.SequenceMatcher(None,item["title"].lower(),fields["title"].lower()).ratio())
             peers=sorted((b for b in titles if b["id"]!=book),key=relevance,reverse=True)[:25] if c["enabled"] else []
             scope=json.dumps([sorted(kinds),c["enabled"],c["provider"],c["model"],c["endpoint"],sorted(c["sources"]),auto_apply])
-            signature=hashlib.sha256(json.dumps([fields,peers,folder],sort_keys=True).encode()).hexdigest()
+            signature_fields = [fields,peers,folder]
+            if "cover" in kinds:
+                signature_fields.append(bool(missing_cover))
+            signature=hashlib.sha256(json.dumps(signature_fields,sort_keys=True).encode()).hexdigest()
             with lib.db() as db:
                 if changed and db.execute("SELECT 1 FROM review_signatures WHERE book=? AND scope=? AND signature=?",(book,scope,signature)).fetchone():continue
             hits=[]
@@ -211,8 +220,15 @@ def run_job(lib,job,c,owner,ids,kinds,changed=False,auto_apply=False):
                     "inventory: field duplicate and nearby ID, or field gap and a missing volume title evidenced by an external catalogue. Never invent missing books. "
                     "Requested checks: "+json.dumps(kinds)+". Data: "+json.dumps(evidence,ensure_ascii=False))
             proposed=infer(c,key,prompt) if c["enabled"] else []
+            cover_sources=set()
             for i, hit in enumerate(hits[:20]):
                 if not same_work(fields,hit):continue
+                if missing_cover and hit.get("image") and hit["source"] not in cover_sources:
+                    role = "audio" if fields["category"]=="audio" or hit["source"].startswith("audible-") else "book"
+                    if fields["category"]!="ebook" or role=="book":
+                        proposed.append(dict(kind="cover",field=role,value=hit["image"],evidence=str(i),
+                                             reason="Katalogcover zu diesem Titel. Ausgabe prüfen."))
+                        cover_sources.add(hit["source"])
                 for field in ("series","volume","tags","year","publisher","author","narrator","description"):
                     kind="series" if field in FIELDS["series"] and "series" in kinds else "metadata" if "metadata" in kinds else "names"
                     if kind in kinds and field in FIELDS[kind] and hit.get(field) and not fields.get(field):
@@ -234,7 +250,8 @@ def run_job(lib,job,c,owner,ids,kinds,changed=False,auto_apply=False):
                         if str(book_fields(db,book).get(field,""))==value:continue
                     elif kind=="cover":
                         if field not in ("book","audio") or not source.isdigit() or value!=evidence[source].get("image"):continue
-                        metadata.cover_url(value)
+                        try:metadata.cover_url(value)
+                        except ValueError:continue
                         old=cover_hash(db,book,field)
                     else:
                         if (kind,field) not in (("inventory","gap"),("inventory","duplicate"),("pair","companion")):continue

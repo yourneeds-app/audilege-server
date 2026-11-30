@@ -45,7 +45,9 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
         where=""" AND b.id IN (SELECT id FROM (SELECT id,row_number() OVER
             (PARTITION BY category ORDER BY id DESC) n FROM books WHERE merged_into IS NULL AND category<>'podcast') WHERE n<=6
             UNION SELECT id FROM (SELECT b.id FROM books b JOIN progress p ON b.edition=p.edition
-            WHERE b.merged_into IS NULL AND p.owner=? AND json_extract(p.data,'$.percentage')<100
+            WHERE b.merged_into IS NULL AND p.owner=? AND json_extract(p.data,'$.percentage')>0
+            AND json_extract(p.data,'$.percentage')<100 AND NOT EXISTS
+            (SELECT 1 FROM player_items i WHERE i.owner=p.owner AND i.book=b.id AND i.kind='played')
             ORDER BY json_extract(p.data,'$.updatedAt') DESC LIMIT 3))"""
         args.append(owner)
     if subscribed_podcasts:
@@ -59,7 +61,8 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
         pf.art_checked,pa.feed AS show_art,
         pi.metadata AS episode_metadata,coalesce(nullif(pf.creator,''),pi.creator) AS creator,
         EXISTS(SELECT 1 FROM player_items i WHERE i.book=b.id AND i.owner=? AND i.kind='played') AS played,
-        (EXISTS(SELECT 1 FROM book_covers c WHERE c.book=b.id) OR EXISTS(SELECT 1 FROM role_covers c WHERE c.book=b.id)) AS custom_cover FROM books b JOIN editions e ON e.id=b.edition
+        (EXISTS(SELECT 1 FROM book_covers c WHERE c.book=b.id) OR EXISTS(SELECT 1 FROM role_covers c WHERE c.book=b.id)
+         OR EXISTS(SELECT 1 FROM scanned_covers c WHERE c.book=b.id AND c.mime IS NOT NULL)) AS custom_cover FROM books b JOIN editions e ON e.id=b.edition
         LEFT JOIN podcast_items pi ON pi.book=b.id LEFT JOIN podcast_feeds pf ON pf.url=pi.feed
         LEFT JOIN podcast_art pa ON pa.feed=pf.id
         LEFT JOIN progress p ON p.edition=b.edition AND p.owner=? WHERE
@@ -78,7 +81,7 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
             if match:chapter=int(match[1])//2
         out.append({"id":b["id"],"title":b["title"],"authors":[{"name":b["author"]}] if b["author"] else [],
             "category":b["category"],"metadata":json.loads(b["metadata"]),"played":bool(b["played"]),"status":"present","libraryId":1,"readingProgress":pct,
-            "readStatus":"finished" if pct>=100 else "reading" if pct else "unread",
+            "readStatus":"finished" if b["played"] or pct>=100 else "reading" if pct else "unread",
             "addedAt":b["added_at"],"updatedAt":prog.get("updatedAt") or "", "cover":bool(b["cover"] or b["custom_cover"]),
             "coverRevision":f'{b["edition"]}-{b["cover_revision"]}',
             "resumeMode":resume_mode,"resumeChapter":chapter+(0 if latest_text else 1) if type(chapter) is int else None,
@@ -751,6 +754,12 @@ class Handler(BaseHTTPRequestHandler):
                     override=db.execute("SELECT mime,image FROM role_covers WHERE book=? AND role=?",(book,variant)).fetchone()
                     if override:
                         return self.artwork(override["image"],override["mime"],small,versioned)
+                    if variant=="audio":
+                        scanned=db.execute("""SELECT c.mime,c.image FROM scanned_covers c
+                            WHERE c.mime IS NOT NULL AND (c.book=? OR c.book IN (SELECT id FROM books WHERE merged_into=?))
+                            AND NOT EXISTS(SELECT 1 FROM book_covers WHERE book=?)
+                            ORDER BY c.book=? DESC,c.book LIMIT 1""",(book,book,book,book)).fetchone()
+                        if scanned:return self.artwork(scanned["image"],scanned["mime"],small,versioned)
                     if variant=="book" and edition["cover"]:
                         return self.artwork(resource(folder,edition["cover"]),mimetypes.guess_type(edition["cover"])[0] or "application/octet-stream",small,versioned)
                     if variant=="audio":

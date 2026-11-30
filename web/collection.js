@@ -143,7 +143,7 @@ function globalResults(box,term){
   const n=el("p",count?count+tr(" Treffer"):tr("Keine passenden Titel gefunden."),"muted");n.setAttribute("role","status");box.prepend(n);
 }
 function renderStart(box){
-  const recent=books.filter(b=>b.updatedAt && b.readingProgress<100 && !(b.category==="podcast"&&b.played))
+  const recent=books.filter(unfinishedActivity)
     .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,3);
   const labels={read:[tr("Zuletzt gelesen"),tr("Weiterlesen")],listen:[tr("Zuletzt gehört"),tr("Weiterhören")],along:[tr("Zuletzt mitgelesen"),tr("Weiter mitlesen")]};
   for(const [index,book] of recent.entries()){

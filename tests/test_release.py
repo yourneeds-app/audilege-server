@@ -112,6 +112,29 @@ class ReleaseTest(unittest.TestCase):
                 self.assertEqual(curation.infer(dict(provider=provider,model="fixture"),"","fictional metadata"),[])
                 self.assertEqual(request.call_args.args[2],path)
 
+    def test_amazon_cover_lookup_and_review_without_model(self):
+        parser=curation.metadata.AmazonBooks("amazon-de")
+        url="https://m.media-amazon.com/images/I/fictional.jpg"
+        parser.feed(f"""<div data-component-type="s-search-result" data-asin="123456789X">
+            <img class="s-image" src="{url}"><h2 aria-label="Fictional book"></h2>
+            <a href="/Writer/e/fixture">Fixture Author</a></div>
+            <div data-component-type="s-search-result"><img class="s-image" alt="Other"
+            src="https://example.invalid/other"></div>""")
+        self.assertEqual(len(parser.results),1)
+        hit=parser.results[0]
+        self.assertEqual((hit["author"],hit["title"],hit["image"]),("Fixture Author","Fictional book",url))
+        with self.lib.db() as db:
+            cfg=curation.save_config(self.lib,db,curation.config(db)|{"sources":["amazon-de","openlibrary"]})
+            db.execute("UPDATE books SET title=?,author=? WHERE id=?",(hit["title"],hit["author"],self.book))
+            db.execute("UPDATE editions SET cover=NULL WHERE book=?",(self.book,))
+            job=db.execute("INSERT INTO review_jobs VALUES(NULL,'running','')").lastrowid
+        other=hit|{"source":"openlibrary","image":"https://covers.openlibrary.org/b/id/10-L.jpg"}
+        with patch.object(curation.metadata,"search",return_value={"matches":[hit,other]}):
+            curation.run_job(self.lib,job,cfg,1,[self.book],["cover"])
+        with self.lib.db() as db:
+            rows=db.execute("SELECT new FROM suggestions WHERE field='book' AND state='pending'")
+            self.assertEqual({row[0] for row in rows},{url,other["image"]})
+
     def test_efficient_start_with_large_catalogue(self):
         from server import catalog
         with self.lib.db() as db:

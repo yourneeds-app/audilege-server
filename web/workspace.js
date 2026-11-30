@@ -7,18 +7,25 @@ function cover(book,variant="") {
     placeholder.append(el("span",book.title));return placeholder;
   }
   if(!book.cover&&!(variant==="audio"&&book.category==="audilege"))return fallback();
-  const img=el("img",null,classes);img.alt="";img.onerror=()=>img.replaceWith(fallback());
+  const img=el("img",null,classes);img.alt="";
+  let attempts=0;
+  img.onerror=()=>{
+    if(attempts>=2){img.replaceWith(fallback());return;}
+    attempts++;
+    setTimeout(()=>{if(img.isConnected)img.src=img.src;},attempts*1000);
+  };
   img.loading="lazy";img.decoding="async";
   img.src="api/v1/books/"+book.id+(variant?"/cover?art=":"/thumbnail?size=360&art=")+role+"&rev="+encodeURIComponent(book.coverRevision||"");return img;
 }
 function renderResume(visible) {
   const box=$("resume");box.replaceChildren();
   const titles=books.filter(b=>b.category!=="podcast");
-  const recent=titles.filter(b=>b.updatedAt && b.readingProgress<100).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
+  const recent=titles.filter(unfinishedActivity).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
   const book=visible && (recent||titles.reduce((last,b)=>!last||b.files[0].id>last.files[0].id?b:last,null));
   box.hidden=!book;if(!book)return;
   const btn=el("button",null,"resumeCard"), info=el("span",null,"resumeText");
-  info.append(el("small",recent?tr("Fortsetzen"):tr("Zuletzt hinzugefügt")),el("strong",book.title),el("span",creditedAuthors(book).join(", ")));
+  const resumeLabel={listen:"Weiterhören",read:"Weiterlesen",along:"Weiter mitlesen"}[book.resumeMode]||"Fortsetzen";
+  info.append(el("small",recent?tr(resumeLabel):tr("Zuletzt hinzugefügt")),el("strong",book.title),el("span",creditedAuthors(book).join(", ")));
   const progress=el("progress");progress.max=100;progress.value=book.readingProgress;progress.setAttribute("aria-label",tr("Fortschritt"));
   if(recent)info.append(progress);btn.append(cover(book),info,el("span","→","resumeArrow"));
   btn.onclick=()=>openReader(book,!!recent).catch(hint);box.append(btn);
@@ -146,7 +153,15 @@ $("lookupForm").onsubmit=async e=>{
       const b=el("button",null,"match");b.type="button";b.append(el("strong",data.title),el("small",[data.author,data.year,sources[data.source]].filter(Boolean).join(" · ")));
       if(data.image){const img=el("img");img.src=data.image;img.referrerPolicy="no-referrer";img.alt="";img.loading="lazy";b.prepend(img);}
       b.onclick=()=>{fillMeta(data);selectCover(data.image);$("coverFile").value="";$("matches").replaceChildren();$("metaStatus").textContent=tr("Treffer übernommen. Angaben prüfen und speichern.");$("field-title").focus();};
-      $("matches").append(b);
+      const row=el("div",null,"catalogueMatch");row.append(b);
+      if(data.image){
+        const cover=action(tr("Nur Cover auswählen"),()=>{
+          selectCover(data.image);$("coverFile").value="";$("resetCover").checked=false;
+          $("matches").replaceChildren();$("metaStatus").textContent=tr("Cover ausgewählt. Zum Übernehmen speichern.");$("coverRole").focus();
+        });
+        cover.type="button";row.append(cover);
+      }
+      $("matches").append(row);
     }
   }catch(err){if(seq===lookupSeq)$("metaStatus").textContent=err.message;}
 };

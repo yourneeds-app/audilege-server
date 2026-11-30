@@ -11,6 +11,7 @@ from time import time
 from datetime import datetime
 
 from library import AUDIO
+from metadata import image_type
 
 
 def shelf_location(source, roots):
@@ -66,21 +67,30 @@ def audio_files(paths):
     return sorted((p for p in paths if p.suffix.lower() in AUDIO),key=lambda p:natural(p.name))
 
 
+def nearby_cover(images, names):
+    for name in names:
+        for extension in (".jpg",".jpeg",".png",".webp"):
+            path=images.get(name.casefold()+extension)
+            if path:return path
+
+
 def groups(root):
     grouped_discs=set()
     for folder,dirs,files in os.walk(root):
         parent=Path(folder)
         dirs[:]=[n for n in dirs if not n.startswith(".") and real_entry(parent/n)]
         files=[parent/n for n in files if not n.startswith((".","~")) and real_entry(parent/n)]
+        images={p.name.casefold():p for p in files if p.suffix.lower() in (".jpg",".jpeg",".png",".webp")}
         for path in sorted(p for p in files if p.suffix.lower()==".epub"):
-            yield "ebook",path,[path]
+            yield "ebook",path,[path],None
         if parent in grouped_discs:
             grouped_discs.remove(parent)
             continue
         audio=audio_files(files)
         podcasts=any(p.casefold()=="podcasts" for p in parent.relative_to(root).parts)
         if parent==root or parent==root/"Audiobooks" or podcasts:
-            for p in audio:yield "podcast" if podcasts else "audio",p,[p]
+            for p in audio:
+                yield "podcast" if podcasts else "audio",p,[p],nearby_cover(images,[p.stem])
         else:
             for name in sorted((n for n in dirs if DISC.fullmatch(n)),key=natural):
                 disc=parent/name
@@ -88,7 +98,9 @@ def groups(root):
                                    and real_entry(p) and p.is_file())
                 audio.extend(tracks)
                 grouped_discs.add(disc)
-            if audio:yield "audio",parent,audio
+            if audio:
+                names=["cover","folder","front",parent.name,audio[0].stem]
+                yield "audio",parent,audio,nearby_cover(images,names)
 
 
 class Inbox:
@@ -185,6 +197,43 @@ class Inbox:
             start_import_review(self.lib)
             self.wakeup.wait(15)
 
+    def refresh_cover(self,row,art,tracks):
+        # Track fingerprints already exist. Inspect tags in older coverless editions only once.
+        signature=fingerprint([art]) if art else ("" if row["cover"] else "tracks:"+row["signature"])
+        if signature==(row["art_signature"] or ""):return
+        mime=image=None
+        if art:
+            with art.open("rb") as stream:
+                data=stream.read(5*1024**2+1)
+            try:
+                mime=image_type(data)
+                image=data
+            except ValueError:
+                pass
+        if not image and not row["cover"]:
+            from tinytag import TinyTag, TinyTagException
+            for track in tracks:
+                try:
+                    embedded=TinyTag.get(track,image=True,duration=False).images.any
+                    if embedded:
+                        mime=image_type(embedded.data)
+                        image=embedded.data
+                        break
+                except (TinyTagException,ValueError):
+                    continue
+        with self.lib.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            previous=db.execute("SELECT mime,image IS ? FROM scanned_covers WHERE book=?",(image,row["book"])).fetchone()
+            changed=(image is not None) if previous is None else previous[0]!=mime or not previous[1]
+            if signature:
+                db.execute("INSERT OR REPLACE INTO scanned_covers VALUES(?,?,?,?)",(row["book"],signature,mime,image))
+            else:
+                db.execute("DELETE FROM scanned_covers WHERE book=?",(row["book"],))
+            if changed:
+                db.execute("""UPDATE books SET cover_revision=lower(hex(randomblob(16)))
+                    WHERE id=? OR id=(SELECT merged_into FROM books WHERE id=?)""",(row["book"],row["book"]))
+                db.execute("INSERT OR REPLACE INTO server_settings VALUES('catalog_revision',lower(hex(randomblob(16))))")
+
     def scan(self,manual=False):
         with self.lock:self.state["running"]=True
         count,waiting=0,0
@@ -202,20 +251,25 @@ class Inbox:
                     if not root.is_dir() or root.resolve()!=root:
                         if reference:errors.append("Die direkt eingebundene Sammlung ist derzeit nicht erreichbar.")
                         continue
-                    for kind,base,files in groups(root):
-                        yield root,reference,kind,base,files
+                    for kind,base,files,art in groups(root):
+                        yield root,reference,kind,base,files,art
             with self.lib.db() as db:
-                indexed={r[0]:(r[1],r[2]) for r in db.execute("SELECT source,signature,display_source FROM scanned_media")}
+                indexed={r["source"]:r for r in db.execute("""SELECT s.source,s.signature,s.display_source,s.book,
+                    c.signature AS art_signature,e.cover
+                    FROM scanned_media s JOIN books b ON b.id=s.book JOIN editions e ON e.id=b.edition
+                    LEFT JOIN scanned_covers c ON c.book=s.book""")}
             display_updates=[]
-            for root,reference,kind,base,files in sources():
+            for root,reference,kind,base,files,art in sources():
                 key=os.path.normcase(str(base));rel=str(base.relative_to(root))
                 try:
                     multidisc=kind=="audio" and any(p.parent!=base for p in files) and base.is_dir()
                     relative=base if multidisc else None
                     sig=fingerprint(files,relative);observed[key]=sig
                     previous=indexed.get(key)
-                    if previous and previous[0]==sig:
-                        if previous[1]!=str(base):display_updates.append((str(base),key))
+                    if previous and previous["signature"]==sig:
+                        if previous["display_source"]!=str(base):display_updates.append((str(base),key))
+                        if kind=="audio":
+                            self.refresh_cover(previous,art,files)
                         continue
                     if not manual and self.failed.get(key,(None,))[0]==sig:
                         errors.append(self.failed[key][1]);continue

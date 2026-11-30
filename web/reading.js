@@ -4,7 +4,10 @@ let readStart=0,readKind="",dockTimer=0,adjustingSeek=false;
 const modeLabels={read:tr("Lesen"),listen:tr("Hören"),along:tr("Mitlesen")};
 function isPaged(){return readerMode==="read";}
 function configureBook(book=detailBook){
-  enqueueButton.hidden=book.category==="ebook";playedButton.hidden=book.category!=="podcast";
+  enqueueButton.hidden=book.category==="ebook";
+  playedButton.disabled=!book.played&&book.readingProgress>=100;
+  playedButton.textContent=tr(book.played?"Abschlussmarkierung aufheben":
+    playedButton.disabled?"Abgeschlossen":"Als abgeschlossen markieren");
   const modes=$("readerModes"),entries=$("entryModes");modes.replaceChildren();entries.replaceChildren();
   const options=book.category==="audilege"?["read","listen","along"]:book.category==="ebook"?["read"]:["listen"];
   for(const mode of options){
@@ -95,6 +98,14 @@ function firstOffset(page) {
   while(lo<hi){const mid=Math.floor((lo+hi)/2);if(pageAt(mid)<page)lo=mid+1;else hi=mid;}
   return lo;
 }
+function canFinishReading(){
+  if(chapter!==publication.sections.length-1)return false;
+  const view=$("pageWindow");
+  return scrollReading()?view.scrollTop+view.clientHeight>=view.scrollHeight-2:pageIndex===pageCount-1;
+}
+function updateNextPage(){
+  $("nextPage").textContent=canFinishReading()?tr("Buch abschließen"):tr("Weiter →");
+}
 function positionPage(offset){
   const view=$("pageWindow");if(!view.clientWidth)return;
   const text=$("pageText"),scroll=scrollReading();
@@ -109,7 +120,7 @@ function positionPage(offset){
   if(scrollReading())view.scrollTop=offsetCoordinate(pageOffset);else view.scrollLeft=pageIndex*pageStep();
   $("pageNumber").textContent=tr("Seite")+" "+(pageIndex+1)+" "+tr("von")+" "+pageCount;
   $("prevPage").disabled=chapter===0&&pageIndex===0;
-  $("nextPage").disabled=chapter===publication.sections.length-1&&pageIndex===pageCount-1;
+  updateNextPage();
 }
 function turn(direction) {
   if(!publication||!isPaged())return;
@@ -120,7 +131,13 @@ function turn(direction) {
   }else return;
   dirty=true;queueProgress();
 }
-$("prevPage").onclick=()=>turn(-1);$("nextPage").onclick=()=>turn(1);
+$("prevPage").onclick=()=>turn(-1);
+$("nextPage").onclick=()=>{
+  if(canFinishReading())finishTitle(false).catch(hint);
+  else if(scrollReading()&&chapter===publication.sections.length-1&&pageIndex===pageCount-1)
+    $("pageWindow").scrollTop=$("pageWindow").scrollHeight;
+  else turn(1);
+};
 let scrollSave=0;
 $("pageWindow").addEventListener("scroll",()=>{
   if(!publication||!isPaged()||!scrollReading()||loading)return;
@@ -131,10 +148,10 @@ $("pageWindow").addEventListener("scroll",()=>{
     const top=$("pageWindow").scrollTop;
     let lo=0,hi=pageContent.length;
     while(lo<hi){const mid=(lo+hi)>>>1;if(offsetCoordinate(mid)<top-1)lo=mid+1;else hi=mid;}
+    updateNextPage();
     if(pageOffset===lo)return;
     pageOffset=lo;pageIndex=pageAt(lo);$("pageNumber").textContent=tr("Seite")+" "+(pageIndex+1)+" "+tr("von")+" "+pageCount;
     $("prevPage").disabled=chapter===0&&pageIndex===0;
-    $("nextPage").disabled=chapter===publication.sections.length-1&&top+$("pageWindow").clientHeight>=$("pageWindow").scrollHeight-2;
     dirty=true;queueProgress();
   },120);
 });

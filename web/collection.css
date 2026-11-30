@@ -132,9 +132,11 @@ main.page:has(#miniPlayer:not([hidden])) {padding-bottom:5.5rem}
 @media(max-width:760px){.homeColumns{display:flex;flex-direction:column;gap:0}.homePodcasts{order:-1}.homeSmall{padding:.5rem;gap:.45rem}.homeSmall .art{width:2rem}}
 
 .bookOpen,.facetLink{border:0;padding:0;background:none;text-align:left;color:inherit}
-.bookOpen{width:100%;display:grid;gap:.3rem}
+.bookOpen{width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem}
 .grid .book{margin:0;font:inherit;font-size:.95rem;white-space:normal}
-.shelfArtwork{display:block;position:relative}
+.shelfArtwork{display:block;position:relative;min-width:0}
+.shelfArtwork .noCover{box-sizing:border-box;min-width:0;contain:size;font-size:clamp(.85rem,1.35vw,1.15rem)}
+.shelfArtwork .noCover span{min-width:0;max-width:100%;overflow-wrap:anywhere;-webkit-line-clamp:4}
 .shelfCompleted{position:absolute;inset:auto .35rem .65rem auto;width:1.55rem;height:1.55rem;
   display:grid;place-items:center;border-radius:50%;background:var(--ink);color:var(--page);
   box-shadow:0 0 0 1px var(--page);font:700 .95rem/1 system-ui,sans-serif}

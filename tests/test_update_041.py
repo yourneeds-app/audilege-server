@@ -113,7 +113,7 @@ class UpdateTests(unittest.TestCase):
             sibling.mkdir()
             (sibling/"1.wav").touch()
             (title/"CD 1"/"edition.epub").touch()
-            self.assertEqual({p for _,p,_ in groups(root)},{title,sibling,title/"CD 1"/"edition.epub"})
+            self.assertEqual({p for _,p,_,_ in groups(root)},{title,sibling,title/"CD 1"/"edition.epub"})
 
     def test_linked_collection_resources_offline_download_and_restart(self):
         with TemporaryDirectory() as tmp:
@@ -174,7 +174,7 @@ class UpdateTests(unittest.TestCase):
         self.assertIn('method="post" action="web/login"',html)
         self.assertNotRegex(html,r'(src|href)="/')
         self.assertEqual(html.count("<script"),1)
-        bundle=self.call("/audilege-ui.js?v=0.4.30",raw=True)[2]
+        bundle=self.call("/audilege-ui.js?v=0.4.31",raw=True)[2]
         self.assertLess(bundle.index(b"function tr("),bundle.index(b"const categories ="))
         credentials={"username":"eins","password":"test-fixture-1","cookiePath":"/medien/audilege/"}
         origin={"Origin":"https://school.example","Host":"school.example"}

@@ -119,6 +119,8 @@ function tr(text){return uiLanguage==="en"&&Object.hasOwn(strings,text)?strings[
 Object.assign(strings,{"Kapitel noch {time}":"Chapter left {time}","Buch noch {time}":"Book left {time}","Sprung rückgängig":"Undo jump"});
 Object.assign(strings,{"Läuft seit {time}":"Running for {time}","Aktuelle Phase seit {time}":"Current stage for {time}"});
 Object.assign(strings,{"Fortschritt der aktuellen Phase":"Current stage progress"});
+Object.assign(strings,{"Buch abschließen":"Finish book"});
+Object.assign(strings,{"Abschlussmarkierung aufheben":"Undo completion mark","Als abgeschlossen markieren":"Mark as finished"});
 Object.assign(strings,{"Jeder Status":"Any status","Angefangen":"Started","Abgeschlossen":"Finished","Sprecher":"Narrators","Autor Z–A":"Author Z–A"});
 function staticLocale(){
   if(uiLanguage!=="en")return;
@@ -143,3 +145,4 @@ Object.assign(strings,{
 
 strings["Sinnabschnitt"]="Phrase";
 Object.assign(strings,{"Serie fortsetzen":"Continue series","Gehört":"Played","Podcast A–Z":"Podcast A–Z","Podcast Z–A":"Podcast Z–A"});
+Object.assign(strings,{"Nur Cover auswählen":"Select cover only","Cover ausgewählt. Zum Übernehmen speichern.":"Cover selected. Save to apply."});

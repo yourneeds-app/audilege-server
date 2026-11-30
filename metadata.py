@@ -1,19 +1,90 @@
 """Look up public book metadata from the catalogues selected by the administrator."""
 from concurrent.futures import ThreadPoolExecutor
 from html import unescape
+from html.parser import HTMLParser
 import json
 import os
 import re
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
-SOURCES = {"audible-de":"Audible.de", "audible-com":"Audible.com", "google":"Google Books", "openlibrary":"Open Library"}
+SOURCES = {"audible-de":"Audible.de", "audible-com":"Audible.com", "amazon-de":"Amazon.de",
+           "amazon-com":"Amazon.com", "google":"Google Books", "openlibrary":"Open Library"}
 
 def plain(value, limit=2000):
     return " ".join(unescape(re.sub(r"<[^>]*>", " ", str(value or ""))).split())[:limit]
 
 
+class AmazonBooks(HTMLParser):
+    """Read the title, artwork and credited authors of individual search results."""
+
+    def __init__(self, source):
+        super().__init__()
+        self.source = source
+        self.results = []
+        self.depth = 0
+        self.author_link = False
+        self.seen_result = False
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if not self.depth:
+            if tag != "div" or attrs.get("data-component-type") != "s-search-result":
+                return
+            self.seen_result = True
+            self.item = {"source":self.source}
+            self.authors = []
+            self.author_link = False
+            asin = attrs.get("data-asin") or ""
+            if re.fullmatch(r"\d{9}[\dX]", asin):
+                self.item["isbn"] = asin
+        if tag == "div":
+            self.depth += 1
+        elif tag == "h2" and attrs.get("aria-label"):
+            self.item["title"] = plain(attrs["aria-label"])
+        elif tag == "img" and "s-image" in (attrs.get("class") or "").split():
+            self.item.setdefault("title", plain(attrs.get("alt")))
+            urls = [part.strip().split()[0] for part in (attrs.get("srcset") or "").split(",") if part.strip()]
+            for url in reversed([attrs.get("src") or ""] + urls):
+                if url.startswith("https://m.media-amazon.com/images/I/"):
+                    self.item["image"] = url
+                    break
+        elif tag == "a":
+            href = attrs.get("href") or ""
+            self.author_link = "/e/" in href or "sr_ntt_srch_lnk" in href
+
+    def handle_data(self, data):
+        if self.depth and self.author_link and data.strip():
+            self.authors.append(plain(data))
+
+    def handle_endtag(self, tag):
+        if not self.depth:
+            return
+        if tag == "a":
+            self.author_link = False
+        elif tag == "div":
+            self.depth -= 1
+            if not self.depth and self.item.get("title") and self.item.get("image") and len(self.results) < 6:
+                self.item["author"] = ", ".join(dict.fromkeys(self.authors))
+                self.results.append(self.item)
+
+
+def amazon_books(source, term):
+    domain = "www.amazon.de" if source == "amazon-de" else "www.amazon.com"
+    url = "https://" + domain + "/s?" + urlencode({"k":term, "i":"stripbooks"})
+    req = Request(url, headers={"User-Agent":"Audilege-Server (book catalogue lookup)", "Accept":"text/html"})
+    parser = AmazonBooks(source)
+    with urlopen(req, timeout=9) as response:
+        html = response.read(4_000_000).decode(response.headers.get_content_charset() or "utf-8", "replace")
+    parser.feed(html)
+    if not parser.seen_result and not any(marker in html for marker in ('s-no-outline', 's-no-results', 's-result-list')):
+        raise ValueError("Amazon-Suchergebnisse derzeit nicht verfügbar.")
+    return parser.results
+
+
 def query_catalog(source, term):
+    if source in ("amazon-de", "amazon-com"):
+        return amazon_books(source, term)
     if source.startswith("audible-"):
         domain = "api.audible." + ("de" if source == "audible-de" else "com")
         base = "https://" + domain + "/1.0/catalog/products"

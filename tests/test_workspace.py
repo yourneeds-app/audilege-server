@@ -95,6 +95,21 @@ class WorkspaceTest(TestCase):
         self.call("/web/player",{"book":newest,"kind":"played"})
         self.assertEqual(self.call(path)["items"],[])
 
+    def test_home_preview_reserves_continue_slots_for_unfinished_activity(self):
+        from server import catalog
+        with self.lib.db() as db:
+            for n in range(12):
+                book=db.execute("INSERT INTO books(title,author,category) VALUES(?,'Test','audio')",(f"Fixture {n}",)).lastrowid
+                edition=db.execute("INSERT INTO editions(book,folder) VALUES(?,?)",(book,f"fixture-{n}")).lastrowid
+                db.execute("UPDATE books SET edition=? WHERE id=?",(edition,book))
+                if n<6:
+                    percent=[25,45,80,99,100,0][n]
+                    progress=json.dumps(dict(percentage=percent,updatedAt=f"2026-01-0{n+1}T12:00:00Z"))
+                    db.execute("INSERT INTO progress VALUES(1,?,?)",(edition,progress))
+                    if n==3:db.execute("INSERT INTO player_items VALUES(1,?,'played','1')",(book,))
+            preview={b['title'] for b in catalog(db,1,start=True)}
+            self.assertEqual(preview,{f"Fixture {n}" for n in (0,1,2,6,7,8,9,10,11)})
+
     def test_sinclair_series_alias_and_renamed_linked_edition(self):
         from server import catalog
         with TemporaryDirectory() as tmp, self.lib.db() as db:
@@ -153,6 +168,36 @@ class WorkspaceTest(TestCase):
             books=self.call("/web/library")["books"];self.assertEqual(len(books),1)
             self.assertEqual(books[0]["id"],book["id"]);self.assertNotEqual(books[0]["files"],book["files"])
             path.unlink();inbox.scan();self.assertEqual(len(self.call("/web/library")["books"]),1)
+
+    def test_existing_audiobook_picks_up_sibling_art_without_reimport(self):
+        with TemporaryDirectory() as tmp, patch("media_tools.shutil.which",return_value=None):
+            inbox=Inbox(self.lib,tmp)
+            album=Path(tmp)/"Album"
+            album.mkdir()
+            track=album/"1.wav"
+            with wave.open(str(track),"wb") as wav:
+                wav.setparams((1,2,8000,0,"NONE","NONE"));wav.writeframes(bytes(16000))
+            os.utime(track,(1600000000,1600000000))
+            inbox.scan();inbox.scan()
+            before=self.call("/web/library")["books"][0]
+            self.assertFalse(before["cover"])
+            cover=album/"COVER.WEBP"
+            art=(Path(__file__).resolve().parents[1]/"web/icon.webp").read_bytes()
+            cover.write_bytes(art)
+            inbox.scan()
+            after=self.call("/web/library")["books"][0]
+            self.assertTrue(after["cover"])
+            self.assertEqual(before["files"],after["files"])
+            self.assertNotEqual(before["coverRevision"],after["coverRevision"])
+            url=f"/api/v1/books/{after['id']}/thumbnail?size=360"
+            self.assertIn(self.call(url,raw=True)[1]["Content-Type"],("image/webp","image/jpeg"))
+            self.assertEqual(self.call(f"/api/v1/books/{after['id']}/cover?medium=audio&strict=true",raw=True)[2],art)
+            self.assertTrue(self.call(f"/api/v1/books/{after['id']}")["cover"])
+            inbox.scan()
+            self.assertEqual(self.call("/web/library")["books"][0]["coverRevision"],after["coverRevision"])
+            cover.unlink()
+            inbox.scan()
+            self.assertFalse(self.call("/web/library")["books"][0]["cover"])
 
     def test_inbox_configuration_survives_restart(self):
         self.http.inbox=Inbox(self.lib)

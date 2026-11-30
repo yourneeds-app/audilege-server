@@ -54,6 +54,7 @@ CREATE TRIGGER IF NOT EXISTS delete_podcast_art AFTER DELETE ON podcast_feeds BE
 CREATE TABLE IF NOT EXISTS podcast_cleanup(folder TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS podcast_building(folder TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS book_covers(book INTEGER PRIMARY KEY,mime TEXT NOT NULL,image BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS scanned_covers(book INTEGER PRIMARY KEY,signature TEXT NOT NULL,mime TEXT,image BLOB);
 CREATE TABLE IF NOT EXISTS server_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS scanned_media(source TEXT PRIMARY KEY,signature TEXT NOT NULL,book INTEGER NOT NULL,source_tags TEXT NOT NULL DEFAULT '{}');
 CREATE INDEX IF NOT EXISTS scanned_media_book_source ON scanned_media(book,source);
@@ -262,6 +263,7 @@ class Library:
             for table, field in (("books","merged_into"), ("jobs","companion"), ("jobs","source_edition"), ("jobs","companion_edition")):
                 if field not in [r[1] for r in db.execute(f"PRAGMA table_info({table})")]:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {field} INTEGER")
+            db.execute("CREATE INDEX IF NOT EXISTS books_merged_into ON books(merged_into)")
             if "label" not in [r[1] for r in db.execute("PRAGMA table_info(abs_progress)")]:
                 db.execute("ALTER TABLE abs_progress ADD COLUMN label TEXT")
             if not maintenance.get_setting(db,"companion_cover_roles",False):
