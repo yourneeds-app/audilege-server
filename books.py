@@ -9,6 +9,7 @@ import posixpath
 import re
 import shutil
 import subprocess
+from tempfile import NamedTemporaryFile
 from media_tools import audio_metadata, audiobook_title, command, probe
 import zipfile
 import xml.etree.ElementTree as ET
@@ -125,6 +126,91 @@ def epub_fields(meta):
     return {k:v[:2000] for k,v in fields.items() if v}
 
 
+def cover_xml(archive, path):
+    if archive.getinfo(path).file_size > 4 * 1024**2:
+        raise ValueError("Das EPUB-Coverdokument ist zu groß.")
+    return ET.fromstring(normalize_epub_xml(archive.read(path)))
+
+
+def epub_cover(archive, opf, package):
+    entries={entry.filename:entry for entry in archive.infolist() if not entry.is_dir()}
+    if len(entries)>45000:return None
+    mime={}
+    declared, guides, wrappers = [], [], []
+    cover_ids={n.get("content") for n in package.findall("./{*}metadata/{*}meta")
+               if n.get("name","").casefold()=="cover" and n.get("content")}
+    def target(parent,link):
+        try:return ref(parent,link)[0] if link else None
+        except ValueError:return None
+    def cover_name(path):
+        return re.sub(r"[\s_-]+","",Path(path).stem.casefold())
+    front_names={"cover","coverimage","frontcover","buchcover"}
+    page_names=front_names | {"titlepage","coverpage","titelseite"}
+    for item in package.findall("./{*}manifest/{*}item"):
+        path=target(opf,item.get("href"))
+        if path not in entries:continue
+        mime[path]=item.get("media-type","").lower()
+        if "cover-image" in item.get("properties","").split() or item.get("id") in cover_ids:
+            declared.append(path)
+        if cover_name(path) in page_names or cover_name(item.get("id","")) in page_names:
+            wrappers.append(path)
+    for guide in package.findall("./{*}guide/{*}reference"):
+        if guide.get("type","").lower() in ("cover","title-page"):
+            path=target(opf,guide.get("href"))
+            if path in entries:guides.append(path)
+    def raster(path):
+        return (path in entries and entries[path].file_size<=24*1024**2 and
+                (mime.get(path) in ("image/png","image/jpeg","image/webp") or
+                 Path(path).suffix.lower() in (".png",".jpg",".jpeg",".webp")))
+    def resolve(path,depth=0):
+        if raster(path):
+            with archive.open(path) as image:magic=image.read(12)
+            if (magic.startswith((b"\xff\xd8",b"\x89PNG\r\n\x1a\n")) or
+                (magic.startswith(b"RIFF") and magic[8:12]==b"WEBP")):
+                return {path}
+            return set()
+        if depth>=2 or (mime.get(path) not in ("image/svg+xml","application/xhtml+xml","text/html") and
+                        Path(path).suffix.lower() not in (".svg",".xhtml",".html",".htm")):return set()
+        try:page=cover_xml(archive,path)
+        except (ValueError,ET.ParseError,LookupError):return set()
+        images=set()
+        for node in page.iter():
+            if local(node) not in ("img","image","object"):continue
+            href=node.get("src") or node.get("href") or node.get("{http://www.w3.org/1999/xlink}href") or node.get("data")
+            child=target(path,href)
+            if child in entries and child!=path:images.add(child)
+        return resolve(images.pop(),depth+1) if len(images)==1 else set()
+    named=[path for path in entries if cover_name(path) in front_names and raster(path)]
+    for group in (declared,guides,wrappers,named):
+        candidates=set(group)
+        if len(candidates)>8:return None
+        matches=set().union(*(resolve(path) for path in candidates))
+        if matches:return matches.pop() if len(matches)==1 else None
+    return None
+
+
+def keep_epub_cover(archive, folder, cover):
+    path=resource(folder,cover)
+    if path.is_file() and path.stat().st_size==archive.getinfo(cover).file_size:return
+    with NamedTemporaryFile(dir=folder,prefix=".cover-",delete=False) as stage:
+        temp=Path(stage.name)
+    try:
+        with archive.open(cover) as src,temp.open("wb") as dest:
+            shutil.copyfileobj(src,dest,256*1024)
+        temp.replace(path)
+    finally:temp.unlink(missing_ok=True)
+
+
+def recover_epub_cover(folder):
+    with zipfile.ZipFile(linked_media.original_epub(folder)) as archive:
+        root=cover_xml(archive,"META-INF/container.xml").find(".//{*}rootfile")
+        if root is None:return None
+        opf=root.attrib["full-path"]
+        cover=epub_cover(archive,opf,cover_xml(archive,opf))
+        if cover:keep_epub_cover(archive,folder,cover)
+        return cover
+
+
 def index_epub(epub, folder, *, linked=False):
     folder.mkdir(exist_ok=True, parents=True)
     files = {}
@@ -151,8 +237,7 @@ def index_epub(epub, folder, *, linked=False):
     title = meta.findtext("{*}title") or epub.stem
     author = ", ".join(n.text for n in meta.findall("{*}creator") if n.text)
     language = meta.findtext("{*}language") or "de"
-    cover_id = next((n.get("content") for n in meta.findall("{*}meta") if n.get("name") == "cover"), None)
-    manifest, cover = {}, None
+    manifest = {}
     for item in package.findall(".//{*}manifest/{*}item"):
         key = item.get("id")
         path, _ = ref(opf, item.attrib["href"])
@@ -162,15 +247,9 @@ def index_epub(epub, folder, *, linked=False):
         if re.fullmatch(r"[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+",mime):
             files[path] = mime
         manifest[key] = (path, item.get("media-overlay"))
-        if ("cover-image" in item.get("properties", "").split() or key == cover_id) and files[path] in ("image/jpeg","image/png","image/webp"):
-            cover = path
-    if linked and cover:
-        with zipfile.ZipFile(epub) as archive:
-            if archive.getinfo(cover).file_size <= 24 * 1024**2:
-                with archive.open(cover) as src, resource(folder,cover).open("wb") as dest:
-                    shutil.copyfileobj(src,dest)
-            else:
-                cover=None
+    with zipfile.ZipFile(epub) as archive:
+        cover=epub_cover(archive,opf,package)
+        if linked and cover:keep_epub_cover(archive,folder,cover)
     sections = []
     for item in package.findall(".//{*}spine/{*}itemref"):
         path, overlay = manifest[item.attrib["idref"]]

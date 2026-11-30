@@ -17,8 +17,8 @@ function configureBook(book=detailBook){
   }
   $("reader").querySelector(".more").open=false;$("metaOpen").hidden=!account?.is_admin;
   $("mediumKind").textContent={ebook:"E-Book",audilege:"Audilege",audio:tr("Hörbuch"),podcast:"Podcast"}[book.category];
-  $("detailArt").replaceChildren(cover(book,book.category==="audilege"?"book":""));
-  $("listenArt").replaceChildren(cover(book,"audio"));showBookInfo();
+  $("detailArt").replaceChildren(cover(book,"",true));
+  $("listenArt").replaceChildren(...(book.category==="ebook"?[]:[cover(book,"audio",true)]));showBookInfo();
   $("audioTitle").textContent=book.title;
   const narrator=creditedNarrator(book);
   $("audioCredit").textContent=narrator?tr("Gelesen von")+" "+narrator:creditedAuthors(book).join(", ");

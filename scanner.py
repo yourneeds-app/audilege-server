@@ -81,25 +81,32 @@ def groups(root):
         dirs[:]=[n for n in dirs if not n.startswith(".") and real_entry(parent/n)]
         files=[parent/n for n in files if not n.startswith((".","~")) and real_entry(parent/n)]
         images={p.name.casefold():p for p in files if p.suffix.lower() in (".jpg",".jpeg",".png",".webp")}
-        for path in sorted(p for p in files if p.suffix.lower()==".epub"):
-            yield "ebook",path,[path],None
+        epubs=sorted(p for p in files if p.suffix.lower()==".epub")
+        audio=audio_files(files)
+        disc_dirs=sorted((n for n in dirs if DISC.fullmatch(n)),key=natural)
+        for path in epubs:
+            names=[path.stem]
+            if len(epubs)==1:
+                names.extend(("ebook-cover","book-cover"))
+                if not audio and not disc_dirs:names.extend(("cover","folder","front"))
+            yield "ebook",path,[path],nearby_cover(images,names)
         if parent in grouped_discs:
             grouped_discs.remove(parent)
             continue
-        audio=audio_files(files)
         podcasts=any(p.casefold()=="podcasts" for p in parent.relative_to(root).parts)
         if parent==root or parent==root/"Audiobooks" or podcasts:
             for p in audio:
                 yield "podcast" if podcasts else "audio",p,[p],nearby_cover(images,[p.stem])
         else:
-            for name in sorted((n for n in dirs if DISC.fullmatch(n)),key=natural):
+            for name in disc_dirs:
                 disc=parent/name
                 tracks=audio_files(p for p in disc.iterdir() if not p.name.startswith((".","~"))
                                    and real_entry(p) and p.is_file())
                 audio.extend(tracks)
                 grouped_discs.add(disc)
             if audio:
-                names=["cover","folder","front",parent.name,audio[0].stem]
+                track_title=re.sub(r"\s+[-–_]\s*(?:(?:track|kapitel)\s*)?\d+$","",audio[0].stem,flags=re.I)
+                names=["audio-cover","audiobook-cover","cover","folder","front","EmbeddedCover",parent.name,audio[0].stem,track_title]
                 yield "audio",parent,audio,nearby_cover(images,names)
 
 
@@ -192,31 +199,35 @@ class Inbox:
                 if self.pending_root is not None:
                     self.root,self.pending_root=self.pending_root,None
                     self.seen={};self.failed={}
+            self.lib.repair_epub_covers()
             self.scan(manual)
             from curation import start_import_review
             start_import_review(self.lib)
             self.wakeup.wait(15)
 
-    def refresh_cover(self,row,art,tracks):
+    def refresh_cover(self,row,art,tracks,role):
         # Track fingerprints already exist. Inspect tags in older coverless editions only once.
-        signature=fingerprint([art]) if art else ("" if row["cover"] else "tracks:"+row["signature"])
-        if signature==(row["art_signature"] or ""):return
+        signature=fingerprint([art]) if art else ("tracks:"+row["signature"] if role=="audio" and not row["cover"] else "")
+        previous_signature=row["art_signature"] or ""
+        if not signature and not previous_signature:return
+        if (previous_signature==signature and row["art_mime"]) or previous_signature=="missing-v2:"+signature:return
         mime=image=None
         if art:
-            with art.open("rb") as stream:
-                data=stream.read(5*1024**2+1)
-            try:
-                mime=image_type(data)
-                image=data
-            except ValueError:
-                pass
-        if not image and not row["cover"]:
+            if art.stat().st_size<=24*1024**2:
+                with art.open("rb") as stream:data=stream.read(24*1024**2+1)
+                if len(data)<=24*1024**2:
+                    try:
+                        mime=image_type(data[:32])
+                        image=data
+                    except ValueError:
+                        pass
+        if role=="audio" and not image and not row["cover"]:
             from tinytag import TinyTag, TinyTagException
             for track in tracks:
                 try:
                     embedded=TinyTag.get(track,image=True,duration=False).images.any
-                    if embedded:
-                        mime=image_type(embedded.data)
+                    if embedded and len(embedded.data)<=24*1024**2:
+                        mime=image_type(embedded.data[:32])
                         image=embedded.data
                         break
                 except (TinyTagException,ValueError):
@@ -226,7 +237,8 @@ class Inbox:
             previous=db.execute("SELECT mime,image IS ? FROM scanned_covers WHERE book=?",(image,row["book"])).fetchone()
             changed=(image is not None) if previous is None else previous[0]!=mime or not previous[1]
             if signature:
-                db.execute("INSERT OR REPLACE INTO scanned_covers VALUES(?,?,?,?)",(row["book"],signature,mime,image))
+                marker=signature if image is not None else "missing-v2:"+signature
+                db.execute("INSERT OR REPLACE INTO scanned_covers(book,signature,mime,image,role) VALUES(?,?,?,?,?)",(row["book"],marker,mime,image,role))
             else:
                 db.execute("DELETE FROM scanned_covers WHERE book=?",(row["book"],))
             if changed:
@@ -255,7 +267,7 @@ class Inbox:
                         yield root,reference,kind,base,files,art
             with self.lib.db() as db:
                 indexed={r["source"]:r for r in db.execute("""SELECT s.source,s.signature,s.display_source,s.book,
-                    c.signature AS art_signature,e.cover
+                    c.signature AS art_signature,c.mime AS art_mime,e.cover,b.category
                     FROM scanned_media s JOIN books b ON b.id=s.book JOIN editions e ON e.id=b.edition
                     LEFT JOIN scanned_covers c ON c.book=s.book""")}
             display_updates=[]
@@ -268,8 +280,8 @@ class Inbox:
                     previous=indexed.get(key)
                     if previous and previous["signature"]==sig:
                         if previous["display_source"]!=str(base):display_updates.append((str(base),key))
-                        if kind=="audio":
-                            self.refresh_cover(previous,art,files)
+                        if kind=="audio" or kind=="ebook" and previous["category"]=="ebook":
+                            self.refresh_cover(previous,art,files,"audio" if kind=="audio" else "book")
                         continue
                     if not manual and self.failed.get(key,(None,))[0]==sig:
                         errors.append(self.failed[key][1]);continue

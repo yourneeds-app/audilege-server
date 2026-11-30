@@ -99,7 +99,9 @@ function seriesVolumes(items){
 }
 function seriesCovers(items,lead){
   const stack=el("span",null,"seriesStack");stack.setAttribute("aria-hidden","true");
-  const visible=[...new Set([lead,...items].filter(Boolean))].slice(0,3);
+  const ordered=[...new Set([lead,...items].filter(Boolean))];
+  const illustrated=ordered.filter(book=>book.cover);
+  const visible=(illustrated.length?illustrated:ordered).slice(0,3);
   for(const [index,book] of visible.entries()) {
     const art=cover(book);
     art.style.setProperty("--stack-offset",index);

@@ -10,6 +10,10 @@ import subprocess
 import sys
 import time
 import uuid
+import zipfile
+import zlib
+from lzma import LZMAError
+from xml.etree.ElementTree import ParseError
 import curation
 import abs_completion
 import linked_media
@@ -19,7 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import Event, Thread
 
-from books import audio_epub, index_epub, track_picture
+from books import audio_epub, index_epub, recover_epub_cover, track_picture
 from abs_history import number
 
 ROOT = Path(sys.executable if getattr(sys,"frozen",False) else __file__).resolve().parent
@@ -50,7 +54,7 @@ CREATE TABLE IF NOT EXISTS tokens(hash BLOB PRIMARY KEY,owner INTEGER NOT NULL,k
 CREATE TABLE IF NOT EXISTS podcast_items(feed TEXT,guid TEXT,book INTEGER NOT NULL,show_title TEXT NOT NULL,PRIMARY KEY(feed,guid));
 CREATE UNIQUE INDEX IF NOT EXISTS podcast_book ON podcast_items(book);
 CREATE TABLE IF NOT EXISTS podcast_feeds(id INTEGER PRIMARY KEY AUTOINCREMENT,url TEXT NOT NULL UNIQUE,title TEXT NOT NULL,creator TEXT NOT NULL,owner INTEGER NOT NULL,due INTEGER NOT NULL DEFAULT 0,checked INTEGER,error TEXT NOT NULL DEFAULT '');
-CREATE TABLE IF NOT EXISTS podcast_art(feed INTEGER PRIMARY KEY,source TEXT NOT NULL,mime TEXT NOT NULL,image BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS podcast_art(feed INTEGER PRIMARY KEY,source TEXT NOT NULL,mime TEXT NOT NULL,image BLOB NOT NULL,revision TEXT NOT NULL);
 CREATE TRIGGER IF NOT EXISTS delete_podcast_art AFTER DELETE ON podcast_feeds BEGIN DELETE FROM podcast_art WHERE feed=OLD.id; END;
 CREATE TABLE IF NOT EXISTS podcast_cleanup(folder TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS podcast_building(folder TEXT PRIMARY KEY);
@@ -61,6 +65,8 @@ CREATE TABLE IF NOT EXISTS scanned_media(source TEXT PRIMARY KEY,signature TEXT 
 CREATE INDEX IF NOT EXISTS scanned_media_book_source ON scanned_media(book,source);
 CREATE TABLE IF NOT EXISTS books(id INTEGER PRIMARY KEY,title TEXT NOT NULL,author TEXT NOT NULL,category TEXT NOT NULL,edition INTEGER);
 CREATE TABLE IF NOT EXISTS editions(id INTEGER PRIMARY KEY,book INTEGER NOT NULL,folder TEXT NOT NULL UNIQUE,cover TEXT);
+CREATE TABLE IF NOT EXISTS epub_cover_checks(edition INTEGER PRIMARY KEY,retry_at INTEGER NOT NULL DEFAULT 0);
+CREATE TRIGGER IF NOT EXISTS delete_epub_cover_check AFTER DELETE ON editions BEGIN DELETE FROM epub_cover_checks WHERE edition=OLD.id; END;
 CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY,book INTEGER NOT NULL,owner INTEGER NOT NULL,folder TEXT NOT NULL,language TEXT NOT NULL,state TEXT NOT NULL,note TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS active_job ON jobs(book) WHERE state in ('running','waiting');
 CREATE TABLE IF NOT EXISTS progress(owner INTEGER,edition INTEGER,data TEXT NOT NULL,PRIMARY KEY(owner,edition));
@@ -236,6 +242,12 @@ class Library:
                     db.execute(f"ALTER TABLE jobs ADD COLUMN {column} INTEGER")
             if "cover_revision" not in [r[1] for r in db.execute("PRAGMA table_info(books)")]:
                 db.execute("ALTER TABLE books ADD COLUMN cover_revision TEXT NOT NULL DEFAULT ''")
+            if "role" not in {r[1] for r in db.execute("PRAGMA table_info(scanned_covers)")}:
+                db.execute("ALTER TABLE scanned_covers ADD COLUMN role TEXT NOT NULL DEFAULT 'audio'")
+            if db.execute("UPDATE books SET cover_revision=lower(hex(randomblob(16))) WHERE cover_revision=''").rowcount:
+                maintenance.setting(db,"catalog_revision",uuid.uuid4().hex)
+            db.execute("""CREATE TRIGGER IF NOT EXISTS book_initial_cover_revision AFTER INSERT ON books
+                          WHEN NEW.cover_revision='' BEGIN UPDATE books SET cover_revision=lower(hex(randomblob(16))) WHERE id=NEW.id; END""")
             for table in ("book_covers", "role_covers"):
                 for event, row in (("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")):
                     db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_revision_{event} AFTER {event} ON {table}
@@ -251,6 +263,22 @@ class Library:
                 db.execute("ALTER TABLE podcast_feeds ADD COLUMN art_checked INTEGER NOT NULL DEFAULT 0")
             if "art_hint" not in feed_columns:
                 db.execute("ALTER TABLE podcast_feeds ADD COLUMN art_hint TEXT NOT NULL DEFAULT ''")
+            if "revision" not in {row[1] for row in db.execute("PRAGMA table_info(podcast_art)")}:
+                db.execute("ALTER TABLE podcast_art ADD COLUMN revision TEXT NOT NULL DEFAULT ''")
+            for artwork in db.execute("SELECT feed,image FROM podcast_art WHERE revision=''"):
+                db.execute("UPDATE podcast_art SET revision=? WHERE feed=?",
+                           (hashlib.sha256(artwork["image"]).hexdigest(),artwork["feed"]))
+            # A routine RSS poll leaves the shelf intact unless the visible feed data changed.
+            bump_catalog="""INSERT INTO server_settings VALUES('catalog_revision',lower(hex(randomblob(16))))
+                            ON CONFLICT(key) DO UPDATE SET value=excluded.value"""
+            for table, fields in (("podcast_feeds",("title","creator")),("podcast_art",("revision",)),
+                                  ("podcast_items",("show_title","creator","published","metadata"))):
+                different=" OR ".join(f"NEW.{field} IS NOT OLD.{field}" for field in fields)
+                db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_catalog_update AFTER UPDATE OF {','.join(fields)}
+                            ON {table} WHEN {different} BEGIN {bump_catalog}; END""")
+            for event in ("INSERT","DELETE"):
+                db.execute(f"""CREATE TRIGGER IF NOT EXISTS podcast_art_catalog_{event} AFTER {event}
+                           ON podcast_art BEGIN {bump_catalog}; END""")
             if "archived_title" not in [r[1] for r in db.execute("PRAGMA table_info(sessions)")]:
                 db.execute("ALTER TABLE sessions ADD COLUMN archived_title TEXT")
             if "is_admin" not in [r[1] for r in db.execute("PRAGMA table_info(users)")]:
@@ -272,6 +300,11 @@ class Library:
             if "author" not in [r[1] for r in db.execute("PRAGMA table_info(abs_progress)")]:
                 db.execute("ALTER TABLE abs_progress ADD COLUMN author TEXT")
             abs_completion.install(db)
+            if not maintenance.get_setting(db,"epub_cover_discovery_v1",False):
+                db.execute("""INSERT OR IGNORE INTO epub_cover_checks(edition)
+                              SELECT e.id FROM editions e JOIN books b ON b.edition=e.id
+                              WHERE e.cover IS NULL AND b.category IN ('ebook','audilege')""")
+                maintenance.setting(db,"epub_cover_discovery_v1",True)
             if not maintenance.get_setting(db,"companion_cover_roles",False):
                 for row in db.execute("""SELECT j.book,j.companion FROM jobs j JOIN books b ON b.id=j.companion
                                          WHERE j.state='done' AND b.merged_into=j.book ORDER BY j.id DESC"""):
@@ -349,6 +382,25 @@ class Library:
         if not row:
             raise KeyError("Ausgabe unbekannt.")
         return row, self.data/"editions"/row["folder"]
+
+    def repair_epub_covers(self):
+        with self.db() as db:
+            batch=db.execute("""SELECT e.id,e.folder FROM epub_cover_checks c JOIN editions e ON e.id=c.edition
+                                WHERE c.retry_at<=? ORDER BY c.retry_at,e.id LIMIT 4""",(int(time.time()),)).fetchall()
+        for row in batch:
+            try:cover=recover_epub_cover(self.data/"editions"/row["folder"])
+            except OSError:
+                # Linked media can be temporarily offline.
+                with self.db() as db:
+                    db.execute("UPDATE epub_cover_checks SET retry_at=? WHERE edition=?",(int(time.time())+3600,row["id"]))
+                continue
+            except (zipfile.BadZipFile,ValueError,ParseError,LookupError,RuntimeError,EOFError,zlib.error,LZMAError):
+                cover=None
+            with self.db() as db:
+                if cover and db.execute("UPDATE editions SET cover=? WHERE id=? AND cover IS NULL",(cover,row["id"])).rowcount:
+                    db.execute("UPDATE books SET cover_revision=lower(hex(randomblob(16))) WHERE edition=?",(row["id"],))
+                    maintenance.setting(db,"catalog_revision",uuid.uuid4().hex)
+                db.execute("DELETE FROM epub_cover_checks WHERE edition=?",(row["id"],))
 
     def publish(self,folder,book,category,info,job=None,podcast=None,scan=None,originals=None,discs=None):
         with self.db() as db:

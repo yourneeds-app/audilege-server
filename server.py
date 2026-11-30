@@ -60,11 +60,12 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
     if storage_roots is not None:
         storage_column += "(SELECT x.path FROM readalong_exports x WHERE x.edition=b.edition) AS export_path,"
     for b in db.execute("SELECT "+storage_column+""" b.*,e.cover,p.data,pi.feed,pi.show_title,pi.published,pf.id AS subscription,
-        pf.art_checked,pa.feed AS show_art,
+        pa.revision AS show_art_revision,
         pi.metadata AS episode_metadata,coalesce(nullif(pf.creator,''),pi.creator) AS creator,
         EXISTS(SELECT 1 FROM player_items i WHERE i.book=b.id AND i.owner=? AND i.kind='played') AS played,
         (EXISTS(SELECT 1 FROM book_covers c WHERE c.book=b.id) OR EXISTS(SELECT 1 FROM role_covers c WHERE c.book=b.id)
-         OR EXISTS(SELECT 1 FROM scanned_covers c WHERE c.book=b.id AND c.mime IS NOT NULL)) AS custom_cover FROM books b JOIN editions e ON e.id=b.edition
+         OR EXISTS(SELECT 1 FROM scanned_covers c WHERE c.mime IS NOT NULL AND
+                   (c.book=b.id OR c.book IN (SELECT id FROM books WHERE merged_into=b.id)))) AS custom_cover FROM books b JOIN editions e ON e.id=b.edition
         LEFT JOIN podcast_items pi ON pi.book=b.id LEFT JOIN podcast_feeds pf ON pf.url=pi.feed
         LEFT JOIN podcast_art pa ON pa.feed=pf.id
         LEFT JOIN progress p ON p.edition=b.edition AND p.owner=? WHERE
@@ -114,14 +115,14 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
                     key=(b["author"].casefold(),str(meta.get("series","")).casefold(),str(meta["volume"]),title.casefold())
                     linked_audio.setdefault(key,[]).append((b["id"],Path(b["storage_source"])))
         if b["subscription"] is not None:
-            out[-1]["cover"]=bool(b["show_art"])
-            out[-1]["coverRevision"]=f'{b["edition"]}-podcast-{b["art_checked"]}-{bool(b["show_art"])}'
-            out[-1]["covers"]={"audio":out[-1]["coverRevision"] if b["show_art"] else None}
+            out[-1]["cover"]=bool(b["show_art_revision"])
+            out[-1]["coverRevision"]=b["show_art_revision"] or ""
+            out[-1]["covers"]={"audio":b["show_art_revision"]}
         if b["feed"]:
             local_metadata=out[-1]["metadata"]
             out[-1]["metadata"]=json.loads(b["episode_metadata"])|local_metadata
             out[-1]["podcast"]={"show":b["show_title"],"creator":b["creator"],"published":b["published"],
-                                "key":hashlib.sha256(b["feed"].encode()).hexdigest()}
+                                "key":hashlib.sha256(b["feed"].encode()).hexdigest(),"subscriptionId":b["subscription"]}
     if show_editions:
         # A renamed linked file may retain an old catalogue entry. Hide that entry
         # only when an equivalent title still has an accessible source.
@@ -211,14 +212,13 @@ def companion_choices(db, book):
 def revision(db):
     return tuple(db.execute("""SELECT coalesce(max(id),0),count(*),
         (SELECT coalesce(max(id),0) FROM podcast_feeds),(SELECT count(*) FROM podcast_feeds),
-        (SELECT coalesce(max(checked),0) FROM podcast_feeds),
         (SELECT coalesce(max(value),'') FROM server_settings WHERE key='catalog_revision') FROM editions""").fetchone())
 
 
 def podcast_subscriptions(db):
     return [dict(id=row["id"],key=hashlib.sha256(row["url"].encode()).hexdigest(),show=row["title"],
-                 creator=row["creator"],cover=bool(row["art"]))
-            for row in db.execute("""SELECT f.id,f.url,f.title,f.creator,a.feed AS art FROM podcast_feeds f
+                 creator=row["creator"],cover=bool(row["revision"]),coverRevision=row["revision"] or "")
+            for row in db.execute("""SELECT f.id,f.url,f.title,f.creator,a.revision FROM podcast_feeds f
                                      LEFT JOIN podcast_art a ON a.feed=f.id ORDER BY f.title COLLATE NOCASE,f.id""")]
 
 
@@ -269,18 +269,19 @@ def browser_bundle():
     return b"\n;\n".join((ROOT/"web"/name).read_bytes() for name in scripts)
 
 
-def edition_index(folder, file_id, compressed):
+def edition_index(folder, file_id, compressed, cover):
     index = folder / "index.json"
     stat = index.stat()
     # Limit the resident cache even for editions with very large word-level indexes.
     render = cached_edition_index if stat.st_size <= 24 * 1024**2 else encode_edition_index
-    return render(index, stat.st_mtime_ns, stat.st_size, file_id, compressed)
+    return render(index, stat.st_mtime_ns, stat.st_size, file_id, compressed, cover)
 
 
-def encode_edition_index(index, _mtime, _size, file_id, compressed):
+def encode_edition_index(index, _mtime, _size, file_id, compressed, cover):
     data = json.loads(index.read_bytes())
     data.pop("files", None)
     data["fileId"] = file_id
+    data["cover"] = cover
     payload = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
     return gzip.compress(payload, compresslevel=3, mtime=0) if compressed else payload
 
@@ -382,15 +383,16 @@ class Handler(BaseHTTPRequestHandler):
                 return
             remaining-=len(chunk)
 
-    def artwork(self,source,mime,small,versioned=False):
+    def artwork(self,source,mime,small,versioned=False,digest=None):
         import io
         isfile=isinstance(source,Path)
         if isfile:
             stat=source.stat()
             key=hashlib.sha256(f"{source}:{stat.st_mtime_ns}:{stat.st_size}:{small}".encode()).hexdigest()
+        elif digest:key=hashlib.sha256(f"{digest}:{small}".encode()).hexdigest()
         else:key=hashlib.sha256(source+str(small).encode()).hexdigest()
         tag='"'+key+'"'
-        policy="private, max-age=3600" if versioned else "private, no-cache"
+        policy="private, max-age=31536000, immutable" if versioned else "private, no-cache"
         headers=[("ETag",tag),("Cache-Control",policy),("Content-Security-Policy","sandbox; default-src 'none'")]
         if self.headers.get("If-None-Match")==tag:
             self.send_response(304)
@@ -614,8 +616,13 @@ class Handler(BaseHTTPRequestHandler):
                     db.execute("UPDATE books SET title=?,author=?,metadata=? WHERE id=?",(title,author,json.dumps(fields,ensure_ascii=False),book))
                     if image is not None:
                         if data.get("coverRole") in ("book","audio"):
-                            db.execute("INSERT OR REPLACE INTO role_covers VALUES(?,?,?,?)",(book,data["coverRole"],mime,image))
-                        else:db.execute("INSERT OR REPLACE INTO book_covers VALUES(?,?,?)",(book,mime,image))
+                            db.execute("""INSERT INTO role_covers VALUES(?,?,?,?) ON CONFLICT(book,role) DO UPDATE
+                                SET mime=excluded.mime,image=excluded.image WHERE mime IS NOT excluded.mime OR image IS NOT excluded.image""",
+                                (book,data["coverRole"],mime,image))
+                        else:
+                            db.execute("""INSERT INTO book_covers VALUES(?,?,?) ON CONFLICT(book) DO UPDATE
+                                SET mime=excluded.mime,image=excluded.image WHERE mime IS NOT excluded.mime OR image IS NOT excluded.image""",
+                                (book,mime,image))
                     elif data.get("resetRole") in ("book","audio"):
                         db.execute("DELETE FROM role_covers WHERE book=? AND role=?",(book,data["resetRole"]))
                     maintenance.setting(db,"catalog_revision",uuid.uuid4().hex)
@@ -643,11 +650,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not maintenance.rate(db,["verify:"+str(owner)]):raise ValueError("Bitte kurz warten.")
                 db.execute("INSERT INTO recovery(owner,pending) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET pending=excluded.pending",(owner,addr))
                 maintenance.mail_link(db,owner,"verify",addr,cfg);db.commit();return self.output({})
-            podcast_art=re.fullmatch(r"/web/podcasts/(\d+)/cover",path)
+            podcast_art=re.fullmatch(r"/(?:web|api/v1)/podcasts/(\d+)/cover",path)
             if podcast_art and method=="GET":
-                art=db.execute("SELECT mime,image FROM podcast_art WHERE feed=?",(int(podcast_art[1]),)).fetchone()
+                art=db.execute("SELECT mime,image,revision FROM podcast_art WHERE feed=?",(int(podcast_art[1]),)).fetchone()
                 if not art:raise KeyError("Kein Sendungscover vorhanden.")
-                return self.artwork(art["image"],art["mime"],False)
+                return self.artwork(art["image"],art["mime"],param("size")=="360",param("rev")==art["revision"],art["revision"])
             retry=re.fullmatch(r"/web/jobs/(\d+)/retry",path)
             if retry and method=="POST":
                 self.body()
@@ -756,25 +763,26 @@ class Handler(BaseHTTPRequestHandler):
                     small=suffix=="/thumbnail" and param("size")=="360"
                     cover_book=db.execute("SELECT category,cover_revision FROM books WHERE id=?",(book,)).fetchone()
                     if cover_book["category"]=="podcast":
-                        subscription=db.execute("""SELECT a.mime,a.image FROM podcast_items p
+                        subscription=db.execute("""SELECT a.mime,a.image,a.revision FROM podcast_items p
                             JOIN podcast_feeds f ON f.url=p.feed LEFT JOIN podcast_art a ON a.feed=f.id
                             WHERE p.book=?""",(book,)).fetchone()
                         if subscription is not None:
                             if not subscription["mime"]:raise KeyError("Kein Sendungscover vorhanden.")
-                            return self.artwork(subscription["image"],subscription["mime"],small)
+                            return self.artwork(subscription["image"],subscription["mime"],small,
+                                                param("rev")==subscription["revision"],subscription["revision"])
                     variant=param("art") or param("medium") or ("audio" if cover_book["category"] in ("audio","podcast") else "book")
                     versioned=param("rev")==f'{edition["id"]}-{cover_book["cover_revision"]}'
                     override=db.execute("SELECT mime,image FROM role_covers WHERE book=? AND role=?",(book,variant)).fetchone()
                     if override:
                         return self.artwork(override["image"],override["mime"],small,versioned)
-                    if variant=="audio":
-                        scanned=db.execute("""SELECT c.mime,c.image FROM scanned_covers c
-                            WHERE c.mime IS NOT NULL AND (c.book=? OR c.book IN (SELECT id FROM books WHERE merged_into=?))
-                            AND NOT EXISTS(SELECT 1 FROM book_covers WHERE book=?)
-                            ORDER BY c.book=? DESC,c.book LIMIT 1""",(book,book,book,book)).fetchone()
-                        if scanned:return self.artwork(scanned["image"],scanned["mime"],small,versioned)
-                    if variant=="book" and edition["cover"]:
+                    if variant=="book" and edition["cover"] and resource(folder,edition["cover"]).is_file():
                         return self.artwork(resource(folder,edition["cover"]),mimetypes.guess_type(edition["cover"])[0] or "application/octet-stream",small,versioned)
+                    if variant in ("book","audio"):
+                        scanned=db.execute("""SELECT c.mime,c.image FROM scanned_covers c
+                            WHERE c.role=? AND c.mime IS NOT NULL AND (c.book=? OR c.book IN (SELECT id FROM books WHERE merged_into=?))
+                            AND NOT EXISTS(SELECT 1 FROM book_covers WHERE book=?)
+                            ORDER BY c.book=? DESC,c.book LIMIT 1""",(variant,book,book,book,book)).fetchone()
+                        if scanned:return self.artwork(scanned["image"],scanned["mime"],small,versioned)
                     if variant=="audio":
                         art=audio_art_path(folder)
                         if art:return self.artwork(art,mimetypes.guess_type(art.name)[0],small,versioned)
@@ -830,7 +838,7 @@ class Handler(BaseHTTPRequestHandler):
                 edition,folder=self.lib.edition(db,int(match[1] or match[2]),param("fileId"))
                 if match[1]:
                     compressed=accepts_gzip(self.headers.get("Accept-Encoding",""))
-                    payload=edition_index(folder, edition["id"], compressed)
+                    payload=edition_index(folder, edition["id"], compressed, edition["cover"])
                     headers=[("Vary","Accept-Encoding")]
                     if compressed:
                         headers.append(("Content-Encoding","gzip"))

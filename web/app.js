@@ -45,7 +45,7 @@ async function refresh(initial=false,background=false){
   account=result.account;sources=result.sources||{};$("accountName").textContent=account.name;$("usersNav").hidden=!account.is_admin;
   libraryLinks=result.links||[];$("versionNav").textContent="Audilege Server "+result.version;
   const shelfData=JSON.stringify([books,subscriptions,libraryLinks]);
-  if(!background||lastShelfData!==shelfData)renderShelf();
+  if(!background||lastShelfData!==shelfData){renderShelf();updateMiniPlayer();}
   lastShelfData=shelfData;
   const jobs=$("jobs");jobs.replaceChildren();
   const pending=result.jobs.filter(j=>j.state!=="done");
@@ -71,7 +71,8 @@ function groupEditions(list){
     const other=byId.get(book.companionId);
     if(book.category==="audio"&&other?.category==="ebook")return [];
     if(book.category==="ebook"&&other?.category==="audio")
-      return [{...book,primaryEdition:book,shelfFinished:editionFinished(book)||editionFinished(other),
+      return [{...book,primaryEdition:book,shelfArtwork:!book.cover&&other.cover?other:book,
+        shelfFinished:editionFinished(book)||editionFinished(other),
         shelfProgress:Math.max(book.readingProgress||0,other.readingProgress||0)}];
     return [book];
   });
@@ -135,7 +136,7 @@ function renderShelf(){
   if(!shelf.children.length)shelf.append(el("p",tr("Keine passenden Titel gefunden."),"empty"));
 }
 function completedArtwork(book){
-  const artwork=el("span",null,"shelfArtwork");artwork.append(cover(book));
+  const artwork=el("span",null,"shelfArtwork");artwork.append(cover(book.shelfArtwork||book));
   if(book.shelfFinished??editionFinished(book)){
     const check=el("span","✓","shelfCompleted");
     check.setAttribute("role","img");check.setAttribute("aria-label",tr(book.category==="podcast"?"Gehört":"Abgeschlossen"));
@@ -427,8 +428,11 @@ function updateMiniPlayer(){
   const bar=$("miniPlayer");
   bar.hidden=!publication||!current||isPaged()||loading||playerVisible();
   if(bar.hidden)return;
-  if(bar.dataset.book!==String(current.id)){
-    $("miniArt").replaceChildren(cover(current,"audio"));bar.dataset.book=String(current.id);
+  const book=books.find(item=>item.id===current.id)||current;
+  const key=[book.id,book.coverRevision,book.cover].join("/");
+  const art=$("miniArt");
+  if(bar.dataset.art!==key||(book.cover&&!art.querySelector("img"))){
+    art.replaceChildren(cover(book,"audio"));bar.dataset.art=key;
   }
   $("miniTitle").textContent=current.title;
   $("miniTitle").title=tr("Wiedergabe")+" · "+current.title;

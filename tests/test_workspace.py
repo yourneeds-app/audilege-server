@@ -143,7 +143,9 @@ class WorkspaceTest(TestCase):
         self.assertEqual(self.call(f"/api/v1/books/{item}/thumbnail",raw=True)[2],png)
         thumbnail=f"/api/v1/books/{item}/thumbnail?size=360&rev="
         version=book["coverRevision"]
-        self.assertEqual(self.call(thumbnail+version,raw=True)[1]["Cache-Control"],"private, max-age=3600")
+        self.assertEqual(self.call(thumbnail+version,raw=True)[1]["Cache-Control"],"private, max-age=31536000, immutable")
+        self.call(path,{"coverData":base64.b64encode(png).decode()})
+        self.assertEqual(self.call("/web/library")["books"][0]["coverRevision"],version)
         previous=self.call("/web/library")["revision"]
         self.call(path,{"title":"Fiktives Buch","description":"Geänderte Beschreibung"})
         self.assertNotEqual(self.call("/web/library")["revision"],previous)
@@ -198,6 +200,56 @@ class WorkspaceTest(TestCase):
             cover.unlink()
             inbox.scan()
             self.assertFalse(self.call("/web/library")["books"][0]["cover"])
+
+    def test_separate_named_book_and_album_images_survive_rescans(self):
+        art_file=Path(__file__).resolve().parents[1]/"web"
+        audio_art=(art_file/"icon.webp").read_bytes()
+        book_art=(art_file/"audilege.webp").read_bytes()
+        with TemporaryDirectory() as tmp, patch("media_tools.shutil.which",return_value=None):
+            inbox=Inbox(self.lib,tmp)
+            album=Path(tmp)/"Fiction series"/"Vol 4 - Example"
+            album.mkdir(parents=True)
+            ebook=album/"Digital edition.epub"
+            ebook.write_bytes(test_server.epub())
+            audio=album/"Example - 01.wav"
+            with wave.open(str(audio),"wb") as track:
+                track.setparams((1,2,8000,0,"NONE","NONE"));track.writeframes(bytes(16000))
+            for path in (ebook,audio):os.utime(path,(1600000000,1600000000))
+            (album/"Example.webp").write_bytes(audio_art)
+            (album/"Digital edition.webp").write_bytes(book_art)
+            inbox.scan();inbox.scan();inbox.scan()
+            books={b["category"]:b for b in self.call("/web/library")["books"]}
+            for kind,art in (("audio",audio_art),("ebook",book_art)):
+                b=books[kind]
+                self.assertTrue(b["cover"])
+                response=self.call(f"/api/v1/books/{b['id']}/cover?rev={b['coverRevision']}",raw=True)
+                self.assertIn("immutable",response[1]["Cache-Control"])
+                self.assertEqual(response[2],art)
+            inbox.scan()
+            self.assertEqual({b["category"]:b["coverRevision"] for b in self.call("/web/library")["books"]},
+                             {kind:b["coverRevision"] for kind,b in books.items()})
+
+    def test_rss_checks_alone_preserve_library_revision(self):
+        with self.lib.db() as db:
+            db.execute("INSERT INTO podcast_feeds(url,title,creator,owner) VALUES('https://fiction.example','Fictional show','Fictional creator',1)")
+        before=self.call("/web/library/revision")
+        with self.lib.db() as db:
+            db.execute("UPDATE podcast_feeds SET checked=1234,art_checked=5678,title=title")
+        self.assertEqual(self.call("/web/library/revision"),before)
+        with self.lib.db() as db:
+            db.execute("UPDATE podcast_feeds SET title='Renamed show'")
+            feed=db.execute("SELECT id FROM podcast_feeds").fetchone()[0]
+            save="""INSERT INTO podcast_art VALUES(?,'fixture','image/png',?,?)
+                    ON CONFLICT(feed) DO UPDATE SET revision=excluded.revision,image=excluded.image"""
+            db.execute(save,(feed,b'first','one'))
+        with_cover=self.call("/web/library/revision")
+        self.assertNotEqual(with_cover,before)
+        with self.lib.db() as db:
+            db.execute(save,(feed,b'first','one'))
+        self.assertEqual(self.call("/web/library/revision"),with_cover)
+        with self.lib.db() as db:
+            db.execute(save,(feed,b'changed','two'))
+        self.assertNotEqual(self.call("/web/library/revision"),with_cover)
 
     def test_inbox_configuration_survives_restart(self):
         self.http.inbox=Inbox(self.lib)

@@ -80,7 +80,7 @@ async function aiStudio(){
     const mutable=["metadata","series","names"].includes(p.kind);
     if(mutable){row.append(el("p",tr("Bisher: ")+(p.old||"—")),labelControl(tr("Vorschlag"),value));value.disabled=p.state!=="pending";}
     else if(p.kind==="cover"){
-      const old=cover(books.find(b=>b.id===p.book),p.field),candidate=el("img");candidate.src=p.new;candidate.alt=tr("Covervorschlag");candidate.referrerPolicy="no-referrer";row.append(line(old,candidate));
+      const old=cover(books.find(b=>b.id===p.book),p.field,true),candidate=el("img");candidate.src=p.new;candidate.alt=tr("Covervorschlag");candidate.referrerPolicy="no-referrer";row.append(line(old,candidate));
     }else row.append(el("p",books.find(b=>String(b.id)===p.new)?.title||p.new));
     const decide=async action=>{await aiApi("review",{action,id:p.id,value:value.value});await refresh();await aiStudio();};
     row.append(p.state==="applied"?tool(tr("Rückgängig"),()=>decide("undo")):line(tool(tr("Übernehmen"),()=>decide("approve")),tool(tr("Verwerfen"),()=>decide("reject"))));(p.state==="applied"?appliedList:list).append(row);

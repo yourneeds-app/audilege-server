@@ -1,4 +1,4 @@
-# Audilege Server 0.4.32
+# Audilege Server 0.4.33
 
 On update, books marked as finished in previous Audiobookshelf imports are matched to your library for the corresponding profile. Open **Statistics → Imported completions** to review unresolved books, choose an edition or change an existing match.
 

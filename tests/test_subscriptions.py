@@ -1,5 +1,6 @@
 """Use fictional RSS feeds to exercise real imports, cleanup and restart on disk."""
 import io
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -149,14 +150,26 @@ class SubscriptionTest(unittest.TestCase):
             self.sync(url)
             self.assertEqual(request.call_count,3)
             with self.lib.db() as db:
-                self.assertTrue(podcast_subscriptions(db)[0]["cover"])
+                subscription=podcast_subscriptions(db)[0]
+                digest=hashlib.sha256(png).hexdigest()
+                self.assertEqual(subscription["coverRevision"],digest)
                 self.assertEqual(db.execute("SELECT count(*) FROM book_covers").fetchone()[0],0)
-                self.assertTrue(all(book["cover"] for book in catalog(db,1)))
+                books=catalog(db,1)
+                self.assertEqual(len(books),2)
+                for book in books:
+                    self.assertTrue(book["cover"])
+                    self.assertEqual(book["coverRevision"],digest)
+                    self.assertEqual(book["podcast"]["subscriptionId"],subscription["id"])
+                db.execute("UPDATE podcast_feeds SET art_checked=0")
+            self.sync(url)
+            with self.lib.db() as db:
+                self.assertEqual(podcast_subscriptions(db)[0]["coverRevision"],digest)
                 db.execute("UPDATE podcast_feeds SET art_checked=0")
             request.side_effect=OSError()
             self.sync(url)
         with self.lib.db() as db:
-            self.assertEqual(tuple(db.execute("SELECT source,mime,image FROM podcast_art").fetchone()),(image,"image/png",png))
+            self.assertEqual(tuple(db.execute("SELECT source,mime,image,revision FROM podcast_art").fetchone()),
+                             (image,"image/png",png,digest))
 
     def test_public_catalog_requires_exact_feed_or_matching_show_and_creator(self):
         image="https://is1-ssl.mzstatic.com/fixture.jpg"
@@ -223,8 +236,33 @@ class PodcastCoverTest(unittest.TestCase):
                             (url,"Testsendung","Testredaktion",1)).lastrowid
         with self.assertRaises(HTTPError) as missing:self.call("/api/v1/books/1/thumbnail",raw=True)
         self.assertEqual(missing.exception.code,404)
+        digest=hashlib.sha256(png).hexdigest()
         with self.lib.db() as db:
+            # A pre-update server stored only the source and image, with no revision.
+            db.execute("DROP TABLE podcast_art")
+            db.execute("CREATE TABLE podcast_art(feed INTEGER PRIMARY KEY,source TEXT NOT NULL,mime TEXT NOT NULL,image BLOB NOT NULL)")
             db.execute("INSERT INTO podcast_art VALUES(?,?,?,?)",(feed,"https://example.invalid/show.png","image/png",png))
+        Library(self.lib.data)
+        summary=self.call("/web/library?view=start")["subscriptions"][0]
+        self.assertEqual((summary["cover"],summary["coverRevision"]),(True,digest))
         for route in (f"/web/podcasts/{feed}/cover","/api/v1/books/1/thumbnail?size=360","/api/v1/books/2/cover?medium=audio&strict=true"):
             self.assertEqual(self.call(route,raw=True)[2],png)
-        self.assertEqual(self.call("/api/v1/books/1")["metadata"]["description"],"Offizielle Folge")
+        for i in (1,2):
+            book=self.call(f"/api/v1/books/{i}")
+            self.assertEqual(book["coverRevision"],summary["coverRevision"])
+            self.assertEqual(book["podcast"]["subscriptionId"],summary["id"])
+            self.assertEqual(book["metadata"]["description"],"Offizielle Folge")
+        route=f"/api/v1/podcasts/{feed}/cover?size=360&rev="
+        status,headers,body=self.call(route+digest,raw=True)
+        self.assertEqual((status,body),(200,png))
+        self.assertIn("immutable",headers["Cache-Control"])
+        with self.assertRaises(HTTPError) as unchanged:
+            self.call(route+digest,headers={"If-None-Match":headers["ETag"]},raw=True)
+        self.assertEqual(unchanged.exception.code,304)
+        changed=b"\x89PNG\r\n\x1a\nreplacement"
+        new_digest=hashlib.sha256(changed).hexdigest()
+        with self.lib.db() as db:
+            db.execute("UPDATE podcast_art SET image=?,revision=? WHERE feed=?",(changed,new_digest,feed))
+        self.assertEqual(self.call(route+digest,raw=True)[1]["Cache-Control"],"private, no-cache")
+        self.assertEqual(self.call(route+new_digest,raw=True)[2],changed)
+        self.assertEqual(self.call("/api/v1/books/2")["coverRevision"],new_digest)

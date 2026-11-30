@@ -401,10 +401,11 @@ class Subscriptions:
                 db.execute("UPDATE podcast_feeds SET art_checked=?,art_hint=? WHERE id=?",
                            (checked+(ART_REFRESH if art else ART_RETRY),art_hint,feed["id"]))
                 if art:
-                    db.execute("""INSERT INTO podcast_art VALUES(?,?,?,?) ON CONFLICT(feed) DO UPDATE
-                                  SET source=excluded.source,mime=excluded.mime,image=excluded.image
-                                  WHERE podcast_art.source<>excluded.source OR podcast_art.image<>excluded.image""",
-                               (feed["id"],source,*art))
+                    db.execute("""INSERT INTO podcast_art(feed,source,mime,image,revision) VALUES(?,?,?,?,?)
+                                  ON CONFLICT(feed) DO UPDATE SET source=excluded.source,mime=excluded.mime,
+                                  image=excluded.image,revision=excluded.revision
+                                  WHERE podcast_art.source<>excluded.source OR podcast_art.revision<>excluded.revision""",
+                               (feed["id"],source,*art,sha256(art[1]).hexdigest()))
             stored_art=db.execute("SELECT mime,image FROM podcast_art WHERE feed=?",(feed["id"],)).fetchone()
             refresh_metadata(db,url,show,creator,items,known)
             for key in known.keys() & items.keys():
