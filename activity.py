@@ -44,6 +44,10 @@ def streak(days, today):
 
 
 def merged(db, owner, today=None):
+    from abs_completion import reconcile
+    reconcile(db)
+    imported_matches={(r["source"],r["book"]):r["local"] for r in db.execute(
+        "SELECT source,book,local FROM abs_matches WHERE owner=?",(owner,))}
     catalog = defaultdict(set)
     labels = {}
     for row in db.execute("SELECT id,title,author FROM books WHERE merged_into IS NULL"):
@@ -89,7 +93,10 @@ def merged(db, owner, today=None):
         identity = row["source"],row["book"],row["episode"]
         title = title_key(row["title"])
         possible = catalog.get(title,set())
-        if title and len(possible)==1 and len(imported_titles[title])==1 and not row["episode"]:
+        if not row["episode"] and (row["source"],row["book"]) in imported_matches:
+            local=imported_matches[row["source"],row["book"]]
+            key="orbit:"+str(local) if local else "abs:"+hashlib.sha256("\0".join(identity).encode()).hexdigest()
+        elif title and len(possible)==1 and len(imported_titles[title])==1 and not row["episode"]:
             key = next(iter(possible))
         else:
             key = "abs:"+hashlib.sha256("\0".join(identity).encode()).hexdigest()

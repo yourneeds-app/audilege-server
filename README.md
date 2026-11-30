@@ -1,8 +1,8 @@
-# Audilege Server 0.4.31
+# Audilege Server 0.4.32
 
 Abgleichaufträge zeigen den gemessenen Fortschritt je Phase. Unter Linux nach dem Update `sh worker/install.sh` im neuen Serverordner ausführen, damit der installierte Worker die Fortschrittswerte meldet.
 
-Der einmalige Audiobookshelf-Import steht unter Einstellungen → Audiobookshelf-Statistik.
+Der einmalige Audiobookshelf-Import steht unter Einstellungen → Audiobookshelf-Statistik. Beim Update übernimmt der Server ausdrücklich als beendet gespeicherte Bücher aus früheren Importen für das jeweilige Profil. Unter **Statistik → Importierte Abschlüsse** siehst du, wie viele zugeordnet sind. Bei einem offenen Treffer kannst du die passende Ausgabe nach Titel oder Autor suchen. Eine Zuordnung lässt sich in der Liste aller importierten Fortschrittswerte ändern.
 
 For Windows and Linux, with a German and English web interface. See [the English quick start](README.en.md) and the [release downloads](https://github.com/yourneeds-app/audilege-server/releases).
 

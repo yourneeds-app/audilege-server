@@ -146,3 +146,9 @@ Object.assign(strings,{
 strings["Sinnabschnitt"]="Phrase";
 Object.assign(strings,{"Serie fortsetzen":"Continue series","Gehört":"Played","Podcast A–Z":"Podcast A–Z","Podcast Z–A":"Podcast Z–A"});
 Object.assign(strings,{"Nur Cover auswählen":"Select cover only","Cover ausgewählt. Zum Übernehmen speichern.":"Cover selected. Save to apply."});
+Object.assign(strings,{
+  "Dein Profil · Gesamt":"Your profile · All time","Abgeschlossene Bücher":"Finished books","Ø je aktivem Tag":"Average per active day",
+  "Auswahl aufheben":"Clear selection","Keine Aktivität in diesem Zeitraum.":"No activity in this period."
+});
+Object.assign(strings,{"Importierte Abschlüsse":"Imported completions","zugeordnet":"matched","Offene Zuordnungen":"Unmatched books","Mehrere passende Ausgaben":"Multiple matching editions","Kein eindeutiger Titel":"No unique match","Titel zuordnen":"Match title","Alle importierten Fortschrittswerte":"All imported progress","Zugeordnet":"Matched","Titel oder Autor suchen":"Search by title or author","Ausgabe wählen":"Choose an edition","Bitte die Suche eingrenzen.":"Refine your search to see more titles.","Als abgeschlossen zuordnen":"Match and mark as finished"});
+strings["Zuordnung ändern"]="Change match";

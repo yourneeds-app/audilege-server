@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request,urlopen
 from zipfile import ZipFile
 
-VERSION="0.4.31"
+VERSION="0.4.32"
 REPO="https://github.com/yourneeds-app/audilege-server"
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS player_items(owner INTEGER,book INTEGER,kind TEXT,value TEXT,PRIMARY KEY(owner,book,kind));
@@ -295,6 +295,8 @@ def sync_bookmarks(db,owner,book,edition,data=None):
 
 
 def player(db,owner,d=None):
+    from abs_completion import reconcile
+    reconcile(db)
     if d is not None:
         db.execute("BEGIN IMMEDIATE")
         kind=d.get("kind")
@@ -308,6 +310,12 @@ def player(db,owner,d=None):
                 if row[0]!=d.get("edition"):raise ValueError("Ausgabe hat sich geändert.")
                 store_bookmark(db,owner,book,row[0],d)
         elif kind in ("queue","played"):
+            if kind=="played":
+                if d.get("remove"):
+                    db.execute("INSERT OR IGNORE INTO abs_unmarked VALUES(?,?)",(owner,book))
+                else:
+                    db.execute("DELETE FROM abs_unmarked WHERE owner=? AND book=?",(owner,book))
+                    db.execute("UPDATE player_items SET value='1' WHERE owner=? AND book=? AND kind='played'",(owner,book))
             if d.get("remove"):db.execute("DELETE FROM player_items WHERE owner=? AND book=? AND kind=?",(owner,book,kind))
             else:
                 value="1"

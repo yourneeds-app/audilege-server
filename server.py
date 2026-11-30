@@ -31,12 +31,14 @@ from podcasts import Subscriptions, import_episode, preview
 from scanner import Inbox, folder_series, shelf_location
 from media_tools import audiobook_title, display_audiobook_title
 import curation
+import abs_completion
 import linked_media
 from activity import merged
 import maintenance
 
 
 def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=False,subscribed_podcasts=False):
+    abs_completion.reconcile(db)
     out = []
     locations = {}
     linked_audio = {}
@@ -221,6 +223,7 @@ def podcast_subscriptions(db):
 
 
 def activity_overview(db,owner,activity):
+    abs_completion.reconcile(db)
     rows=db.execute("""SELECT coalesce(json_extract(p.data,'$.percentage'),0), EXISTS(
         SELECT 1 FROM player_items i WHERE i.book=b.id AND i.owner=? AND i.kind='played')
         FROM books b LEFT JOIN progress p ON p.edition=b.edition AND p.owner=?
@@ -243,15 +246,21 @@ def store_activity_session(db,owner,edition,data,archived_title=None):
 
 
 def stats(db,owner):
+    abs_completion.reconcile(db)
     imported = [dict(r) for r in db.execute("""SELECT source,book,episode,max(title) AS title,sum(seconds) AS seconds
         FROM abs_sessions WHERE owner=? GROUP BY source,book,episode ORDER BY seconds DESC""",(owner,))]
     positions = [dict(r) for r in db.execute("""SELECT p.*, coalesce((SELECT max(s.title) FROM abs_sessions s
         WHERE s.owner=p.owner AND s.source=p.source AND s.book=p.book AND s.episode=p.episode),nullif(p.label,''),p.book) AS title
-        FROM abs_progress p WHERE p.owner=? ORDER BY title""",(owner,))]
+        ,m.local AS matchedBookId,m.status AS matchStatus,b.title AS matchedTitle FROM abs_progress p
+        LEFT JOIN abs_matches m ON m.owner=p.owner AND m.source=p.source AND m.book=p.book AND p.episode=''
+        LEFT JOIN books b ON b.id=m.local
+        WHERE p.owner=? ORDER BY title""",(owner,))]
     native = [dict(r) for r in db.execute("""SELECT coalesce(b.title,s.archived_title) AS title,s.kind,sum(s.seconds) AS seconds FROM sessions s
         LEFT JOIN editions e ON s.edition=e.id LEFT JOIN books b ON e.book=b.id WHERE s.owner=?
         GROUP BY b.id,s.archived_title,s.kind ORDER BY seconds DESC""",(owner,))]
-    return dict(imported=imported,positions=positions,native=native,**merged(db,owner))
+    activity=merged(db,owner)
+    completed=activity_overview(db,owner,activity)["completedBooks"]
+    return dict(imported=imported,positions=positions,native=native,completedBooks=completed,**activity)
 
 
 @lru_cache(maxsize=1)
@@ -685,6 +694,10 @@ class Handler(BaseHTTPRequestHandler):
                 for key in data["files"]:
                     shutil.rmtree(self.lib.draft(owner,key),ignore_errors=True)
                 return self.output(result,201)
+            if path=="/web/abs/match" and method=="POST":
+                result=abs_completion.choose(db,owner,self.body())
+                db.commit()
+                return self.output(result)
             if path in ("/web/abs/preview","/web/abs/import") and method=="POST":
                 payload=self.body()
                 db.execute("BEGIN IMMEDIATE")
@@ -701,7 +714,7 @@ class Handler(BaseHTTPRequestHandler):
                     rows=sorted((b for b in rows if 0<b["readingProgress"]<100),key=lambda b:b["updatedAt"],reverse=True)
                 return self.output(dict(items=rows[page*size:(page+1)*size],total=len(rows),sharedQueue=True,sharedBookmarks=True))
             if path=="/api/v1/dashboard/scrollers/continue-reading" and method=="GET":
-                rows=sorted((b for b in catalog(db,owner) if 0<b["readingProgress"]<100),key=lambda b:b["updatedAt"],reverse=True)
+                rows=sorted((b for b in catalog(db,owner) if not b["played"] and 0<b["readingProgress"]<100),key=lambda b:b["updatedAt"],reverse=True)
                 return self.output({"books":rows[:50],"total":len(rows)})
             if path=="/api/v1/podcasts/autodownload" and method=="GET":
                 episodes=sorted(catalog(db,owner,subscribed_podcasts=True),

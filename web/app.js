@@ -66,23 +66,32 @@ async function refresh(initial=false,background=false){
   if(preview)requestAnimationFrame(()=>{if(sequence===refreshSequence)refresh().catch(hint);});
 }
 function groupEditions(list){
-  const ebooks=new Set(list.filter(b=>b.category==="ebook").map(b=>b.id));
-  return list.filter(b=>b.category!=="audio"||!ebooks.has(b.companionId));
+  const byId=new Map(list.map(b=>[b.id,b]));
+  return list.flatMap(book=>{
+    const other=byId.get(book.companionId);
+    if(book.category==="audio"&&other?.category==="ebook")return [];
+    if(book.category==="ebook"&&other?.category==="audio")
+      return [{...book,primaryEdition:book,shelfFinished:editionFinished(book)||editionFinished(other),
+        shelfProgress:Math.max(book.readingProgress||0,other.readingProgress||0)}];
+    return [book];
+  });
 }
+function editionFinished(book){return book.played||book.readingProgress>=100;}
 function unfinishedActivity(book){
   return Boolean(book.updatedAt) && !book.played && book.readingProgress>0 && book.readingProgress<100;
 }
 function matchesShelfStatus(book){
   const status=$("shelfStatus").value;
-  const finished=book.played||book.readingProgress>=100;
-  return status==="finished"?finished:status==="started"?!finished&&book.readingProgress>0:true;
+  const finished=book.shelfFinished??editionFinished(book);
+  return status==="finished"?finished:status==="started"?!finished&&(book.shelfProgress??book.readingProgress)>0:true;
 }
 function renderShelf(){
   if(renderCollection())return;
   const term=$("bookSearch").value.trim().toLocaleLowerCase();
-  const visible=books.filter(matchesShelfStatus).filter(b=>[b.title,...b.authors.map(a=>a.name),b.metadata?.tags,b.metadata?.series,b.podcast?.show,b.podcast?.creator].join(" ").toLocaleLowerCase().includes(term));
   const groups=Object.keys(categories).filter(k=>books.some(b=>b.category===k)||(k==="podcast"&&subscriptions.length));
   if(category&&!groups.includes(category))category="";
+  const matching=books.filter(b=>[b.title,...b.authors.map(a=>a.name),b.metadata?.tags,b.metadata?.series,b.podcast?.show,b.podcast?.creator].join(" ").toLocaleLowerCase().includes(term));
+  const visible=(category?matching:groupEditions(matching)).filter(matchesShelfStatus);
   visible.sort(compareBooks);
   renderSidebarCategories(groups);
   renderResume(!term&&!category&&!discovering&&!$("shelfStatus").value);
@@ -109,7 +118,7 @@ function renderShelf(){
   if(category==="podcast"){podcastShelf(shelf,visible.filter(b=>b.category==="podcast"),term);return;}
   if(discovering&&!category){
     const grid=el("div",null,"grid");
-    for(const b of groupEditions(visible).filter(b=>b.category!=="podcast"))grid.append(bookTile(b));
+    for(const b of visible.filter(b=>b.category!=="podcast"))grid.append(bookTile(b));
     if(grid.childElementCount)shelf.append(grid);
     if(groups.includes("podcast"))podcastOverview(shelf,term);
     if(!shelf.children.length)shelf.append(el("p",tr("Keine passenden Titel gefunden."),"empty"));
@@ -117,7 +126,7 @@ function renderShelf(){
   }
   for(const k of groups.filter(k=>!category||k===category)){
     if(k==="podcast"){podcastOverview(shelf,term);continue;}
-    const titles=(category?visible:groupEditions(visible)).filter(b=>b.category===k);
+    const titles=visible.filter(b=>b.category===k);
     if(!titles.length)continue;
     shelf.append(el("h2",categories[k]));
     const grid=el("div",null,"grid");shelf.append(grid);
@@ -127,7 +136,7 @@ function renderShelf(){
 }
 function completedArtwork(book){
   const artwork=el("span",null,"shelfArtwork");artwork.append(cover(book));
-  if(book.played||book.readingProgress>=100){
+  if(book.shelfFinished??editionFinished(book)){
     const check=el("span","✓","shelfCompleted");
     check.setAttribute("role","img");check.setAttribute("aria-label",tr(book.category==="podcast"?"Gehört":"Abgeschlossen"));
     artwork.append(check);
@@ -136,7 +145,7 @@ function completedArtwork(book){
 }
 function bookTile(book){
   const tile=el("article",null,"book");
-  const button=action("",()=>openReader(book),"bookOpen");
+  const button=action("",()=>openReader(book.primaryEdition||book),"bookOpen");
   button.append(completedArtwork(book),el("strong",book.title));
   tile.append(button);
   appendAuthorLinks(tile,book);
@@ -149,7 +158,8 @@ function bookTile(book){
     const location=el("small",storageLabel(book),"shelfLocation");
     location.title=location.textContent;tile.append(location);
   }
-  if(book.readingProgress>0&&!book.played)tile.append(el("small",Math.round(book.readingProgress)+" %"));
+  const progress=book.shelfProgress??book.readingProgress;
+  if(progress>0&&!(book.shelfFinished??editionFinished(book)))tile.append(el("small",Math.round(progress)+" %"));
   return tile;
 }
 $("bookSearch").oninput=renderShelf;
@@ -231,16 +241,84 @@ async function statistics(){
   const s=await api("web/statistics"),body=$("statsBody");body.replaceChildren();
   if($("statistics").hidden)return;
   listeningDashboard(body,s);
-  if(s.positions.length){
-    const imported=el("details",null,"panel"),title=el("summary",tr("Fortschritt aus Audiobookshelf"));
-    imported.append(title);
-    for(const row of s.positions){
-      const info=[row.finished?tr("Abgeschlossen"):"",row.ebook!=null?tr("Lesen ")+progressText(row.ebook):"",
-        row.audio!=null?tr("Hören ")+progressText(row.audio):""].filter(Boolean).join(" · ");
-      const item=el("div",null,"row");item.append(el("span",row.title),el("span",info));imported.append(item);
-    }
-    body.append(imported);
+  if(s.positions.length)body.append(importHistory(s.positions));
+}
+
+function importHistory(positions){
+  const panel=el("details",null,"panel importHistory"),summary=el("summary");
+  const finished=positions.filter(r=>r.finished&&!r.episode);
+  const matched=finished.filter(r=>r.matchedBookId);
+  const unresolved=finished.filter(r=>!r.matchedBookId);
+  summary.textContent=tr("Importierte Abschlüsse")+" · "+matched.length+" / "+finished.length+" "+tr("zugeordnet");
+  panel.append(summary);
+  let catalog;
+  const loadBooks=async()=>{
+    if(!catalog)catalog=api("web/library").then(r=>r.books.filter(b=>b.category!=="podcast")).catch(err=>{catalog=null;throw err;});
+    return catalog;
+  };
+  function matchButton(item,row,label){
+    const choose=action(tr(label),async()=>{
+      choose.disabled=true;
+      try{
+        const picker=importTitlePicker(row,await loadBooks(),()=>{picker.remove();choose.disabled=false;choose.focus();});
+        item.append(picker);picker.querySelector("input").focus();
+      }catch(err){choose.disabled=false;throw err;}
+    });
+    return choose;
   }
+  panel.addEventListener("toggle",()=>{
+    if(!panel.open||panel.childElementCount>1)return;
+    if(unresolved.length){
+      panel.append(el("h3",tr("Offene Zuordnungen")));
+      for(const row of unresolved){
+        const item=el("div",null,"importMatch");
+        const reason=row.matchStatus==="ambiguous"?tr("Mehrere passende Ausgaben"):tr("Kein eindeutiger Titel");
+        const info=el("div");info.append(el("strong",row.title),el("small",reason));
+        item.append(info,matchButton(item,row,"Titel zuordnen"));panel.append(item);
+      }
+    }
+    const all=el("details"),list=el("div");
+    all.append(el("summary",tr("Alle importierten Fortschrittswerte")+" ("+positions.length+")"),list);
+    all.addEventListener("toggle",()=>{
+      if(!all.open||list.childElementCount)return;
+      for(const r of positions){
+        const state=[r.finished?tr("Abgeschlossen"):"",r.matchedBookId?tr("Zugeordnet")+(r.matchedTitle?" · "+r.matchedTitle:""):"",
+          r.ebook!=null?tr("Lesen ")+progressText(r.ebook):"",r.audio!=null?tr("Hören ")+progressText(r.audio):""];
+        const item=el("div",null,"importMatch"),info=el("div");
+        info.append(el("strong",r.title),el("small",state.filter(Boolean).join(" · ")));item.append(info);
+        if(r.matchedBookId)item.append(matchButton(item,r,"Zuordnung ändern"));
+        list.append(item);
+      }
+    });
+    panel.append(all);
+  });
+  return panel;
+}
+
+function importTitlePicker(row,items,cancel){
+  const form=el("form",null,"importPicker"),query=el("input"),select=el("select"),status=el("small");
+  query.type="search";query.placeholder=tr("Titel oder Autor suchen");query.setAttribute("aria-label",query.placeholder);
+  select.required=true;select.setAttribute("aria-label",tr("Ausgabe wählen"));status.setAttribute("role","status");
+  const options=items.map(b=>({id:b.id,label:[b.title,creditedAuthors(b).join(", "),categories[b.category]].filter(Boolean).join(" · ")}));
+  function update(){
+    const terms=fold(query.value).trim().split(/\s+/),matches=options.filter(b=>terms.every(t=>fold(b.label).includes(t)));
+    select.replaceChildren(new Option(tr("Ausgabe wählen"),""),...matches.slice(0,80).map(b=>new Option(b.label,b.id)));
+    status.textContent=matches.length>80?tr("Bitte die Suche eingrenzen."):matches.length?"":tr("Keine passenden Titel gefunden.");
+  }
+  query.value=row.title;query.oninput=update;update();
+  const save=el("button",tr("Als abgeschlossen zuordnen"),"primary");save.type="submit";
+  form.append(query,select,save,action(tr("Abbrechen"),cancel),status);
+  form.onsubmit=async e=>{
+    e.preventDefault();if(!select.value||save.disabled)return;
+    save.disabled=true;
+    try{
+      await api("web/abs/match","POST",{source:row.source,book:row.book,target:Number(select.value)});
+      if(!form.isConnected||$("statistics").hidden)return;
+      await statistics();
+      const panel=$("statsBody").querySelector(".importHistory");if(panel){panel.open=true;panel.querySelector("summary").focus();}
+    }catch(err){status.textContent=err.message;save.disabled=false;}
+  };
+  return form;
 }
 $("absOpen").onclick=()=>{absData=null;$("absFile").value="";$("absGo").disabled=true;$("preview").textContent="";$("absDialog").showModal();};
 let previewId=0;

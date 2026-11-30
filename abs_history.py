@@ -86,8 +86,11 @@ def prepare(payload):
         raise ValueError("Bitte eine Audilege-Exportdatei aus Audiobookshelf wählen.")
     source = instance(payload["server"])
     sessions, progress = {}, {}
+    authors = {}
     for r in payload["sessions"]:
         sid, book = identifier(r["id"]), identifier(r["libraryItemId"])
+        if not r.get("episodeId") and isinstance(r.get("displayAuthor"),str) and r["displayAuthor"].strip():
+            authors.setdefault(book,set()).add(r["displayAuthor"].strip()[:500])
         seconds = number(r["timeListening"])
         day = r.get("date")
         if day:
@@ -104,9 +107,10 @@ def prepare(payload):
         finished = r.get("isFinished", False)
         if not isinstance(finished, bool):
             raise ValueError("Ungültiger Abschlussstatus.")
+        names=authors.get(key[0],set())
         progress[key] = (*key, number(pct, 1) if pct is not None else None,
                          number(audio, 1) if audio is not None else None, int(finished),
-                         int(number(r.get("lastUpdate") or 0)),str(r.get("title") or ""))
+                         int(number(r.get("lastUpdate") or 0)),str(r.get("title") or ""),next(iter(names)) if len(names)==1 else "")
     return source, list(sessions.values()), list(progress.values())
 
 
@@ -120,15 +124,18 @@ def apply_import(db, user, payload, commit):
     db.executemany("""INSERT INTO abs_sessions(owner,source,sid,book,episode,title,day,seconds,started) VALUES(?,?,?,?,?,?,?,?,?)
         ON CONFLICT(owner,source,sid) DO UPDATE SET seconds=max(seconds,excluded.seconds),
         title=excluded.title, day=excluded.day, started=coalesce(excluded.started,abs_sessions.started)""", [(user, source, *s) for s in sessions])
-    db.executemany("""INSERT INTO abs_progress(owner,source,book,episode,ebook,audio,finished,updated,label) VALUES(?,?,?,?,?,?,?,?,?)
+    db.executemany("""INSERT INTO abs_progress(owner,source,book,episode,ebook,audio,finished,updated,label,author) VALUES(?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(owner,source,book,episode) DO UPDATE SET ebook=excluded.ebook,
         audio=excluded.audio, finished=excluded.finished, updated=excluded.updated,
-        label=CASE WHEN excluded.label='' THEN label ELSE excluded.label END
+        label=CASE WHEN excluded.label='' THEN label ELSE excluded.label END,
+        author=CASE WHEN excluded.author='' THEN author ELSE excluded.author END
         WHERE excluded.updated >= updated""", [(user, source, *p) for p in positions])
     seconds = db.execute("SELECT coalesce(sum(seconds),0) FROM abs_sessions WHERE owner=? AND source=?",
                          (user, source)).fetchone()[0]
     result = {"source": source, "sessions": len(sessions), "newSessions": counts("abs_sessions") - before,
               "addedSeconds": seconds - old_seconds, "progressRecords": len(positions)}
+    from abs_completion import reconcile
+    reconcile(db,force=True)
     if not commit:
         db.rollback()
     return result

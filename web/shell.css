@@ -81,3 +81,29 @@
 .statsTitleRow button{display:flex;align-items:center;gap:.6rem;margin:0;text-align:start;overflow-wrap:anywhere}
 .statsTitleRow button .art{flex:none;width:2.25rem;aspect-ratio:2/3;font-size:.6rem;padding:0}
 .statsTitleRow>strong{white-space:nowrap}
+
+.statsPeriodNav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-inline-start:auto}
+.statsPeriodNav button{min-width:2.75rem}
+.periodMetrics{grid-template-columns:minmax(12rem,1.45fr) repeat(3,minmax(0,1fr));margin-block:.75rem 1rem}
+.periodMetrics .statCard:first-child{background:var(--tint);border-color:transparent}
+.periodMetrics .statCard:first-child strong{color:var(--accent)}
+.statsAccount h2{margin:0 0 .65rem;font-size:1rem}
+.statsAccount .statCards{gap:.7rem}
+.statsAccount .statCard{border:0;border-inline-start:2px solid var(--line);padding:.1rem .65rem;border-radius:0}
+.statsAccount .statCard strong{font-size:1.3rem}
+.statsSelection,.statsBreakdown{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.statsSelection p{margin:.45rem 0}
+.statsBreakdown button{font-size:.85rem;padding:.35rem .65rem;border-radius:2rem}
+#statsBody .yearPanel{max-width:none;margin:1rem 0 .45rem;padding:.85rem 0;border:0;border-block-start:1px solid var(--line);border-radius:0}
+#statsBody .yearPanel h2{font-size:1rem;margin-bottom:.45rem}
+.yearGrid .heat{border:0;border-radius:2px;margin:0;padding:0;min-width:0;min-height:0;aspect-ratio:1;width:100%;height:auto}
+.yearGrid .heat:is([aria-pressed=true],:focus-visible){outline:2px solid var(--ink);outline-offset:-2px}
+.activityBars button:hover .activityBarTrack i{background:var(--ink)}
+.activityBarTrack i{max-width:3.25rem}
+@media(max-width:680px){
+ .statsFilters>select{flex:1;min-width:0}
+ .statsPeriodNav{width:100%;margin:0}.statsPeriodNav strong{flex:1}
+ .periodMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .statsAccount .statCard{padding:.12rem .4rem}.statsAccount .statCard span{overflow-wrap:anywhere}
+}
+.statsBookCredit{display:grid}.statsBookCredit small{color:var(--muted);font-weight:400}.statsTitleRow button .audioArt{aspect-ratio:1}

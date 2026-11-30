@@ -1,4 +1,6 @@
-# Audilege Server 0.4.16
+# Audilege Server 0.4.32
+
+On update, books marked as finished in previous Audiobookshelf imports are matched to your library for the corresponding profile. Open **Statistics → Imported completions** to review unresolved books, choose an edition or change an existing match.
 
 Alignment jobs show measured progress for the current stage. On Linux, run `sh worker/install.sh` in the updated server folder to install the worker that reports progress.
 

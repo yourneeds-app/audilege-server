@@ -148,6 +148,15 @@ class ServerTest(unittest.TestCase):
                          ["overview"]["audilegeActivities"],{})
         self.assertEqual(self.call("/web/statistics")["events"][0]["title"],"Fiktive entfernte Folge")
 
+    def test_web_and_android_count_completed_books_for_the_same_profile(self):
+        book=self.call("/web/books",{"files":[self.upload(epub(),"fixture.epub")],"category":"ebook"})["id"]
+        self.call("/web/player",{"book":book,"kind":"played"})
+        self.assertEqual(self.call("/web/statistics")["completedBooks"],1)
+        self.assertEqual(self.call("/api/v1/user-statistics/sync",{"sessions":[]})["overview"]["completedBooks"],1)
+        self.lib.user("other-reader","fixture-password")
+        token=self.call("/api/v1/auth/login",{"username":"other-reader","password":"fixture-password"})["accessToken"]
+        self.assertEqual(self.call("/web/statistics",headers={"Authorization":"Bearer "+token})["completedBooks"],0)
+
     def test_reader_compresses_index_and_text_without_changing_byte_ranges(self):
         source=io.BytesIO()
         with ZipFile(io.BytesIO(epub(True))) as original, ZipFile(source,"w") as updated:
@@ -301,6 +310,58 @@ class ServerTest(unittest.TestCase):
             page=int(path.split("page=")[1])
             return {"total":151,"page":page,"sessions":rows[page*100:(page+1)*100]}
         self.assertEqual(len(fetch_history("https://abs.example",get)["sessions"]),151)
+
+    def test_finished_abs_import_upgrade_choices_and_manual_override(self):
+        def book(title):
+            with self.lib.db() as db:
+                bid=db.execute("INSERT INTO books(title,author,metadata,category) VALUES(?,'Fixture Author','{}','audio')",(title,)).lastrowid
+                edition=db.execute("INSERT INTO editions(book,folder) VALUES(?,?)",(bid,str(bid))).lastrowid
+                db.execute("UPDATE books SET edition=? WHERE id=?",(edition,bid))
+                return bid
+        def finished():
+            return {b["id"] for b in self.call("/web/library")["books"] if b["played"]}
+        one=book("Vol 01 - Fictional night")
+        source="https://abs.test"
+        session={"id":"s","libraryItemId":"a","displayTitle":"Fictional night (Ungekürzt)","timeListening":70,"date":"2026-01-01"}
+        payload={"format":"audilege-abs-1","server":source,"sessions":[session],"mediaProgress":[
+            {"libraryItemId":"a","progress":1,"isFinished":True,"lastUpdate":4},
+            {"libraryItemId":"b","title":"Later","progress":1,"isFinished":True},
+            {"libraryItemId":"p","episodeId":"e","title":"Later","isFinished":True},
+            {"libraryItemId":"c","title":"Unfinished","progress":.99,"isFinished":False}]}
+        self.call("/web/abs/preview",payload)
+        self.assertFalse(finished())
+        self.call("/web/abs/import",payload)
+        self.assertEqual(finished(),{one})
+        with self.lib.db() as db:
+            db.execute("DELETE FROM abs_matches")
+            db.execute("DELETE FROM player_items")
+        Library(self.lib.data)  # existing imports are backfilled on upgrade
+        self.assertEqual(finished(),{one})
+        self.call("/web/player",{"book":one,"kind":"played","remove":True})
+        self.call("/web/abs/import",payload)
+        self.assertFalse(finished())
+        two=book("Later")
+        self.assertEqual(finished(),{two})
+        other=book("Later")
+        self.assertFalse(finished())
+        positions={p["book"]:p for p in self.call("/web/statistics")["positions"]}
+        self.assertEqual((positions["b"]["matchStatus"],positions["p"]["matchStatus"]),("ambiguous",None))
+        selection={"source":source,"book":"b","target":other}
+        self.call("/web/abs/match",selection)
+        self.call("/web/abs/import",payload)
+        self.assertEqual(finished(),{other})
+        stats=self.call("/web/statistics")
+        self.assertEqual({p["book"]:p["matchedBookId"] for p in stats["positions"]}["b"],other)
+        self.assertIn("orbit:"+str(one),stats["activities"]["listen"]["books"])
+        # A newer ABS correction revokes only its own mark; replaying the old export cannot restore it.
+        correction={**payload,"mediaProgress":[{"libraryItemId":"b","title":"Later","isFinished":False,"lastUpdate":10}]}
+        self.call("/web/abs/import",correction)
+        self.call("/web/abs/import",payload)
+        self.assertFalse(finished())
+        self.lib.user("zwei","test-fixture-2")
+        self.token=self.call("/api/v1/auth/login",{"username":"zwei","password":"test-fixture-2"})["accessToken"]
+        self.assertFalse(finished())
+        with self.assertRaises(HTTPError):self.call("/web/abs/match",selection|{"book":"a"})
 
 
 if __name__=="__main__":

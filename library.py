@@ -11,6 +11,7 @@ import sys
 import time
 import uuid
 import curation
+import abs_completion
 import linked_media
 import maintenance
 from contextlib import contextmanager, closing
@@ -188,6 +189,8 @@ def migrate_positions(lib,db,previous,file,book,info,disc_prefix=None):
                 cue=next(i for i,c in enumerate(sections[index]["cues"]) if c["anchor"]==anchor)
             db.execute("UPDATE bookmarks SET book=?,edition=?,chapter=?,offset=?,cue=?,cfi=NULL,anchor=NULL,audio_ms=NULL WHERE id=?",(book,file,index,offset,cue,mark["id"]))
         if e["book"]!=book:
+            db.execute("INSERT OR IGNORE INTO abs_unmarked SELECT owner,? FROM abs_unmarked WHERE book=?",(book,e["book"]))
+            db.execute("DELETE FROM abs_unmarked WHERE book=?",(e["book"],))
             db.execute("INSERT OR IGNORE INTO player_items SELECT owner,?,kind,value FROM player_items WHERE book=?",(book,e["book"]))
             db.execute("DELETE FROM player_items WHERE book=?",(e["book"],))
 
@@ -212,7 +215,7 @@ class Library:
             (self.data/d).mkdir(exist_ok=True)
         with self.db() as db:
             db.execute("PRAGMA journal_mode=WAL")
-            db.executescript(SCHEMA + curation.SCHEMA + maintenance.SCHEMA)
+            db.executescript(SCHEMA + curation.SCHEMA + maintenance.SCHEMA + abs_completion.SCHEMA)
             db.execute("BEGIN IMMEDIATE")
             db.execute("""INSERT OR IGNORE INTO device_tokens SELECT hash,lower(hex(randomblob(16))),kind
                 FROM tokens WHERE expires>? AND hash NOT IN (SELECT hash FROM device_tokens)""",(time.time(),))
@@ -266,6 +269,9 @@ class Library:
             db.execute("CREATE INDEX IF NOT EXISTS books_merged_into ON books(merged_into)")
             if "label" not in [r[1] for r in db.execute("PRAGMA table_info(abs_progress)")]:
                 db.execute("ALTER TABLE abs_progress ADD COLUMN label TEXT")
+            if "author" not in [r[1] for r in db.execute("PRAGMA table_info(abs_progress)")]:
+                db.execute("ALTER TABLE abs_progress ADD COLUMN author TEXT")
+            abs_completion.install(db)
             if not maintenance.get_setting(db,"companion_cover_roles",False):
                 for row in db.execute("""SELECT j.book,j.companion FROM jobs j JOIN books b ON b.id=j.companion
                                          WHERE j.state='done' AND b.merged_into=j.book ORDER BY j.id DESC"""):

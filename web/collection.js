@@ -130,9 +130,10 @@ function continueSeries(box){
 function globalResults(box,term){
   const tokens=fold(term).trim().split(/\s+/),matches=(...parts)=>tokens.every(t=>fold(parts.join(" ")).includes(t));
   let count=0;
-  const titles=books.filter(matchesShelfStatus).filter(b=>matches(b.title,...creditedAuthors(b),creditedNarrator(b),b.metadata?.series,b.metadata?.tags,b.metadata?.isbn,b.podcast?.show,b.podcast?.creator)).sort(compareBooks);
+  const hits=books.filter(b=>matches(b.title,...creditedAuthors(b),creditedNarrator(b),b.metadata?.series,b.metadata?.tags,b.metadata?.isbn,b.podcast?.show,b.podcast?.creator));
+  const titles=groupEditions(hits).filter(matchesShelfStatus).sort(compareBooks);
   for(const [heading,items] of [[tr("Titel"),titles.filter(b=>b.category!=="podcast")],[tr("Podcastfolgen"),titles.filter(b=>b.category==="podcast")]]){
-    if(!items.length)continue;count+=items.length;sectionHead(box,heading);const grid=el("div",null,"grid");box.append(grid);appendBookPage(grid,groupEditions(items));
+    if(!items.length)continue;count+=items.length;sectionHead(box,heading);const grid=el("div",null,"grid");box.append(grid);appendBookPage(grid,items);
   }
   for(const [field,heading] of Object.entries(facets)){
     const groups=[...collect(field)].filter(([v])=>matches(v));if(!groups.length)continue;
