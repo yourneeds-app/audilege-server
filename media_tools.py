@@ -35,6 +35,9 @@ def probe(path):
                         pass
                 keys=("album","title","artist","albumartist","year","genre","comment")
                 tags={k:getattr(tag,k) for k in keys if getattr(tag,k,None)}
+                for key in ("asin","audible_asin","isbn","series","series_index","volume","narrator","publisher"):
+                    if values := tag.other.get(key):
+                        tags[key] = values[0]
                 if "albumartist" in tags:tags["album_artist"]=tags.pop("albumartist")
                 if "year" in tags:tags["date"]=tags.pop("year")
                 picture=tag.images.any
@@ -85,6 +88,7 @@ def audio_metadata(info):
     tags={k.lower():str(v).strip() for k,v in info["format"].get("tags",{}).items()}
     fields={"title":tags.get("album") or tags.get("title"), "author":tags.get("album_artist") or tags.get("artist"),
             "narrator":tags.get("narrator"),"year":(tags.get("date") or "")[:4],"publisher":tags.get("publisher"),
-            "series":tags.get("series"),"tags":tags.get("genre"),"description":tags.get("description") or tags.get("comment"),
-            "isbn":tags.get("isbn")}
+            "series":tags.get("series"),"volume":tags.get("series_index") or tags.get("volume"),
+            "tags":tags.get("genre"),"description":tags.get("description") or tags.get("comment"),
+            "isbn":tags.get("isbn"),"asin":tags.get("asin") or tags.get("audible_asin")}
     return {k:v[:2000] for k,v in fields.items() if v}

@@ -10,14 +10,16 @@ function configureBook(book=detailBook){
     playedButton.disabled?"Abgeschlossen":"Als abgeschlossen markieren");
   const modes=$("readerModes"),entries=$("entryModes");modes.replaceChildren();entries.replaceChildren();
   const options=book.category==="audilege"?["read","listen","along"]:book.category==="ebook"?["read"]:["listen"];
+  const preferred=audilegeShelfMode(book);
   for(const mode of options){
     const b=el("button",modeLabels[mode]);b.dataset.mode=mode;
     b.onclick=async()=>{try{await changeMode(mode);}catch(e){hint(e);}};modes.append(b);
-    const entry=el("button",modeLabels[mode]);entry.dataset.mode=mode;entry.onclick=()=>openReader(book,true,mode).catch(hint);entries.append(entry);
+    const entry=el("button",modeLabels[mode]);entry.dataset.mode=mode;entry.onclick=()=>openReader(book,true,mode).catch(hint);
+    if(mode===preferred)entries.prepend(entry);else entries.append(entry);
   }
   $("reader").querySelector(".more").open=false;$("metaOpen").hidden=!account?.is_admin;
   $("mediumKind").textContent={ebook:"E-Book",audilege:"Audilege",audio:tr("Hörbuch"),podcast:"Podcast"}[book.category];
-  $("detailArt").replaceChildren(cover(book,"",true));
+  $("detailArt").replaceChildren(cover(book,preferred==="listen"?"audio":"",true));
   $("listenArt").replaceChildren(...(book.category==="ebook"?[]:[cover(book,"audio",true)]));showBookInfo();
   $("audioTitle").textContent=book.title;
   const narrator=creditedNarrator(book);

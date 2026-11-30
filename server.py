@@ -206,7 +206,23 @@ def companion_choices(db, book):
         WHERE merged_into IS NULL AND category=? ORDER BY title COLLATE NOCASE,id""", (other_kind,))]
     for choice in choices:
         choice["sameFolder"] = choice["id"] in nearby
-    return {"choices": choices, "suggested": next(iter(nearby)) if nearby == unambiguous and len(nearby)==1 else None}
+    def linked_to(book_id, category):
+        return {r[0] for r in db.execute("""SELECT b.id FROM library_links l JOIN books b
+            ON b.id=CASE WHEN l.book=? THEN l.target ELSE l.book END
+            WHERE l.kind='companion' AND (l.book=? OR l.target=?) AND b.category=? AND b.merged_into IS NULL""",
+            (book_id, book_id, str(book_id), category))}
+
+    suggested = None
+    explicit = linked_to(book, other_kind)
+    if len(explicit) == 1:
+        candidate = next(iter(explicit))
+        if linked_to(candidate, row[0]) == {book}:
+            suggested = candidate
+    elif not explicit and nearby == unambiguous and len(nearby) == 1:
+        candidate = next(iter(nearby))
+        if not linked_to(candidate, row[0]):
+            suggested = candidate
+    return {"choices": choices, "suggested": suggested}
 
 
 def revision(db):

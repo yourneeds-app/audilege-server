@@ -11,6 +11,15 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 SOURCES = {"audible-de":"Audible.de", "audible-com":"Audible.com", "amazon-de":"Amazon.de",
            "amazon-com":"Amazon.com", "google":"Google Books", "openlibrary":"Open Library"}
 
+def cover_role(hit):
+    source = hit.get("source", "")
+    if source.startswith("audible-"):
+        return "audio"
+    if source in ("google", "openlibrary"):
+        return "book"
+    if source.startswith("amazon-"):
+        return hit.get("coverRole") or ("book" if hit.get("isbn") else None)
+
 def plain(value, limit=2000):
     return " ".join(unescape(re.sub(r"<[^>]*>", " ", str(value or ""))).split())[:limit]
 
@@ -36,8 +45,11 @@ class AmazonBooks(HTMLParser):
             self.authors = []
             self.author_link = False
             asin = attrs.get("data-asin") or ""
+            if re.fullmatch(r"[A-Z0-9]{10}", asin):
+                self.item["asin"] = asin
             if re.fullmatch(r"\d{9}[\dX]", asin):
                 self.item["isbn"] = asin
+                self.item["coverRole"] = "book"
         if tag == "div":
             self.depth += 1
         elif tag == "h2" and attrs.get("aria-label"):
@@ -52,16 +64,25 @@ class AmazonBooks(HTMLParser):
         elif tag == "a":
             href = attrs.get("href") or ""
             self.author_link = "/e/" in href or "sr_ntt_srch_lnk" in href
+            asin = self.item.get("asin")
+            self.product_link = bool(asin and re.search(r"/(?:dp|product)/" + asin + r"(?=[/?#]|$)", href))
 
     def handle_data(self, data):
         if self.depth and self.author_link and data.strip():
             self.authors.append(plain(data))
+        if self.depth and getattr(self, "product_link", False):
+            form = plain(data).casefold()
+            if form in ("audible audiobook", "audible hörbuch", "hörbuch-download", "audio cd", "audio-cd"):
+                self.item["coverRole"] = "audio"
+            elif form in ("kindle", "kindle edition", "kindle-ausgabe", "paperback", "hardcover", "taschenbuch", "gebundene ausgabe"):
+                self.item["coverRole"] = "book"
 
     def handle_endtag(self, tag):
         if not self.depth:
             return
         if tag == "a":
             self.author_link = False
+            self.product_link = False
         elif tag == "div":
             self.depth -= 1
             if not self.depth and self.item.get("title") and self.item.get("image") and len(self.results) < 6:
@@ -103,20 +124,22 @@ def query_catalog(source, term):
         for item in data.get("products",[]):
             names = lambda key: ", ".join(p["name"] for p in item.get(key,[]) if p.get("name"))
             tags = [p.get("name") for group in item.get("category_ladders",[]) for p in group.get("ladder",[]) if p.get("name")]
+            series = next((s for s in (item.get("series") or []) if s.get("title")), {})
             results.append(dict(title=item.get("title"),author=names("authors"),narrator=names("narrators"),image=(item.get("product_images") or {}).get("500"),
-                                series=", ".join(s.get("title","") for s in item.get("series",[])),volume=next((s.get("sequence") for s in item.get("series",[]) if s.get("sequence")),""),year=(item.get("release_date") or "")[:4],
+                                asin=item.get("asin"), isbn=item.get("isbn"), coverRole="audio",
+                                series=series.get("title"),volume=series.get("sequence"),year=(item.get("release_date") or "")[:4],
                                 publisher=item.get("publisher_name"),description=item.get("publisher_summary"),tags=", ".join(dict.fromkeys(tags))))
     elif source == "google":
         for entry in data.get("items",[]):
             item = entry["volumeInfo"]
-            results.append(dict(title=item.get("title"), author=", ".join(item.get("authors",[])),publisher=item.get("publisher"),image=(item.get("imageLinks") or {}).get("thumbnail","").replace("http://","https://",1),
+            results.append(dict(title=item.get("title"), author=", ".join(item.get("authors",[])),publisher=item.get("publisher"),coverRole="book",image=(item.get("imageLinks") or {}).get("thumbnail","").replace("http://","https://",1),
                                 year=(item.get("publishedDate") or "")[:4],description=item.get("description"),
                                 isbn=next((p["identifier"] for p in item.get("industryIdentifiers",[]) if p.get("type")=="ISBN_13"),""),
                                 tags=", ".join(item.get("categories",[]))))
     else:
         for item in data.get("docs",[]):
             results.append(dict(title=item.get("title"),author=", ".join(item.get("author_name",[])),year=item.get("first_publish_year"),image=("https://covers.openlibrary.org/b/id/%d-L.jpg?default=false"%item["cover_i"]) if item.get("cover_i") else None,
-                                isbn=next(iter(item.get("isbn",[])),""),tags=", ".join(item.get("subject",[])[:6])))
+                                recordType="work", coverRole="book",tags=", ".join(item.get("subject",[])[:6])))
     return [{k:plain(v) for k,v in row.items() if v} | {"source":source} for row in results if row.get("title")]
 
 

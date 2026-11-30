@@ -1,11 +1,11 @@
 ## Deutsch
 
-Web und Android können Cover von Büchern, Hörbüchern und Podcasts zwischen Besuchen wiederverwenden. Bei abonnierten Podcasts teilen sich die Sendung und alle Folgen ein Cover. Eine reguläre Feedprüfung behält seine Bildadresse bei. Neue Bilder erscheinen beim nächsten Abgleich.
+Fertige Audilege-Mitlesebücher sind im Webregal unter **Audilege**, **E-Books** und **Hörbücher** zu finden. Unter **Alle** erscheint jeder Titel einmal. Im Hörbuchregal öffnet sich die Titelseite mit dem Hörbuchcover und **Hören** als erster Aktion. Im E-Book-Regal stehen das Buchcover und **Lesen** an erster Stelle.
 
-Audilege erkennt weitere Coverdateien in Titelordnern und Cover auf Titelseiten älterer EPUBs. Nach dem Update prüft der Server bisher coverlose EPUB-Ausgaben schrittweise im Hintergrund. Die vorhandenen Abonnements und Medienordner werden weiterverwendet.
+Unter **Verwaltung → Bibliothek prüfen** vergleicht Audilege Reihe und Band mit dem Titelordner, passenden Ausgaben in deiner Sammlung und den gewählten Onlinekatalogen. Ein optionales KI-Modell erhält die Vergleichsdaten der passenden Titel. Fehlende Buch- und Hörbuchcover werden je Ausgabe gesucht. Vorhandene Cover bleiben erhalten. Widersprechen sich die Quellen, bleibt die Entscheidung beim Administrator.
 
 ## English
 
-Books, audiobooks and podcasts now have cover URLs that web and Android clients can reuse across visits. A subscribed show and its episodes share one image. Routine feed checks keep its URL stable. Replaced artwork becomes available on the next sync.
+Completed Audilege read-alongs appear under **Audilege**, **E-Books** and **Audiobooks** in the web library. Each title appears once under **All**. Opening it from Audiobooks shows the audio cover with **Listen** first. Opening it from E-Books shows the book cover with **Read** first.
 
-Audilege recognizes more artwork filenames in book and audiobook folders, including covers referenced through older EPUB title pages. After the update, the server checks existing EPUB editions with missing artwork in the background. Existing subscriptions and media folders carry over.
+In **Administration → Review library**, Audilege compares series and volume information across the title folder, related editions in your collection and the online catalogues you select. An optional AI model receives comparison data for matching titles. Audilege searches for missing ebook and audiobook artwork separately and preserves existing covers. When sources disagree, the administrator decides.

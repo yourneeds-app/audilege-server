@@ -217,7 +217,7 @@ function renderCollection(){
   $("showSeries").parentElement.hidden=!term&&(category==="podcast"||shelfPage in facets&&!facetValue);
   if(!custom)return false;
   $("resume").replaceChildren();$("resume").hidden=true;$("categories").replaceChildren();box.replaceChildren();
-  renderSidebarCategories(Object.keys(categories).filter(k=>books.some(b=>b.category===k)||(k==="podcast"&&subscriptions.length)));
+  renderSidebarCategories(availableShelfCategories());
   $("folderBack").hidden=!term&&(shelfPage==="start"||shelfPage==="library"&&!discovering);
   if(term){$("shelfTitle").textContent=tr("Suchergebnisse");globalResults(box,term);return true;}
   if(shelfPage in facets){

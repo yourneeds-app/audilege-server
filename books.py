@@ -117,10 +117,28 @@ def marked_text(body, path):
 def epub_fields(meta):
     def values(tag):
         return ", ".join(n.text.strip() for n in meta.findall("{*}"+tag) if n.text and n.text.strip())
-    series = next((n.get("content") or n.text for n in meta.findall("{*}meta") if n.get("name")=="calibre:series" or n.get("property")=="belongs-to-collection"),"")
+    annotations = meta.findall("{*}meta")
+    def annotation(nodes, attribute, key):
+        return next(((n.get("content") or n.text).strip() for n in nodes
+                     if n.get(attribute)==key and (n.get("content") or n.text or "").strip()), "")
+    series = annotation(annotations, "name", "calibre:series")
+    volume = annotation(annotations, "name", "calibre:series_index") if series else ""
+    if not volume:
+        collections = []
+        for node in annotations:
+            if node.get("property")!="belongs-to-collection" or not (node.text or "").strip():
+                continue
+            ref = "#" + node.get("id", "")
+            details = [n for n in annotations if node.get("id") and n.get("refines")==ref]
+            kind = annotation(details, "property", "collection-type")
+            if kind in ("", "series") and (not series or series.casefold()==node.text.strip().casefold()):
+                collections.append((kind, node.text.strip(), annotation(details, "property", "group-position")))
+        explicit = [item for item in collections if item[0]=="series"]
+        choices = explicit or collections
+        if len(choices)==1:
+            _, series, volume = choices[0]
     isbn=next((n.text for n in meta.findall("{*}identifier") if n.text and
                ("isbn" in n.text.lower() or re.fullmatch(r"(?:97[89])?[\d-]{9,16}[\dXx]",n.text.strip()))),"")
-    volume=next((n.get("content") or n.text for n in meta.findall("{*}meta") if n.get("name")=="calibre:series_index" or n.get("property")=="group-position"),"")
     fields=dict(series=series,volume=volume,tags=values("subject"),publisher=values("publisher"),year=values("date")[:4],
                 description=values("description"),isbn=isbn.removeprefix("urn:isbn:"))
     return {k:v[:2000] for k,v in fields.items() if v}

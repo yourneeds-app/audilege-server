@@ -24,7 +24,8 @@ function cover(book,variant="",fullSize=false) {
   if(book.podcast?.subscriptionId&&book.coverRevision){
     return coverImage(podcastCoverUrl(book.podcast.subscriptionId,book.coverRevision),classes,fallback);
   }
-  const url="api/v1/books/"+book.id+(fullSize?"/cover?art=":"/thumbnail?size=360&art=")+role+"&rev="+encodeURIComponent(book.coverRevision||"");
+  const strict=book.category==="audilege"&&role==="audio"?"&strict=true":"";
+  const url="api/v1/books/"+book.id+(fullSize?"/cover?art=":"/thumbnail?size=360&art=")+role+strict+"&rev="+encodeURIComponent(book.coverRevision||"");
   return coverImage(url,classes,fallback);
 }
 function renderResume(visible) {
@@ -162,11 +163,15 @@ $("lookupForm").onsubmit=async e=>{
     for(const data of r.matches){
       const b=el("button",null,"match");b.type="button";b.append(el("strong",data.title),el("small",[data.author,data.year,sources[data.source]].filter(Boolean).join(" · ")));
       if(data.image){const img=el("img");img.src=data.image;img.referrerPolicy="no-referrer";img.alt="";img.loading="lazy";b.prepend(img);}
-      b.onclick=()=>{fillMeta(data);selectCover(data.image);$("coverFile").value="";$("matches").replaceChildren();$("metaStatus").textContent=tr("Treffer übernommen. Angaben prüfen und speichern.");$("field-title").focus();};
+      function chooseArtwork(){
+        selectCover(data.image);$("coverFile").value="";$("resetCover").checked=false;
+        if(data.image && ["audio","book"].includes(data.coverRole))$("coverRole").value=data.coverRole;
+      }
+      b.onclick=()=>{fillMeta(data);chooseArtwork();$("matches").replaceChildren();$("metaStatus").textContent=tr("Treffer übernommen. Angaben prüfen und speichern.");$("field-title").focus();};
       const row=el("div",null,"catalogueMatch");row.append(b);
       if(data.image){
         const cover=action(tr("Nur Cover auswählen"),()=>{
-          selectCover(data.image);$("coverFile").value="";$("resetCover").checked=false;
+          chooseArtwork();
           $("matches").replaceChildren();$("metaStatus").textContent=tr("Cover ausgewählt. Zum Übernehmen speichern.");$("coverRole").focus();
         });
         cover.type="button";row.append(cover);

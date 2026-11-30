@@ -34,8 +34,8 @@
   min-height:0;
   object-fit:cover;
 }
-#reader[data-category=audio] #detailArt {width:min(100%,23rem);aspect-ratio:1}
-#reader[data-category=audio] #detailArt .audioArt {width:100%;height:100%;max-height:none;aspect-ratio:1;object-fit:cover}
+#reader:is([data-category=audio],[data-category=audilege]) #detailArt:has(.audioArt) {width:min(100%,23rem);aspect-ratio:1}
+#reader:is([data-category=audio],[data-category=audilege]) #detailArt .audioArt {width:100%;height:100%;max-height:none;aspect-ratio:1;object-fit:cover}
 #pageText,#reader[data-mode=along] #text{font:var(--book-size,1.15rem)/var(--book-leading,1.7) var(--book-font,Georgia,serif);white-space:normal;text-align:start;letter-spacing:normal}
 .paper,#reader[data-mode=along] #text{padding:var(--book-margin,1.5rem);margin-inline:auto;max-width:48rem}
 #pageText p,#text p{margin:0 0 .9em;text-indent:0}article h1,article h2,article h3{break-after:avoid;font:650 1.35em/1.3 var(--book-font,Georgia,serif);letter-spacing:normal}

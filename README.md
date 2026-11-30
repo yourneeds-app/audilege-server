@@ -1,4 +1,4 @@
-# Audilege Server 0.4.33
+# Audilege Server 0.4.34
 
 Abgleichaufträge zeigen den gemessenen Fortschritt je Phase. Unter Linux nach dem Update `sh worker/install.sh` im neuen Serverordner ausführen, damit der installierte Worker die Fortschrittswerte meldet.
 
@@ -90,7 +90,7 @@ Die Buchdetails zeigen Cover, Angaben zum Buch und die verfügbaren Modi. **Lese
 
 Über **Titel hinzufügen** eine EPUB-Datei, ein Hörbuch oder eine Podcastfolge auswählen. Mehrteilige Hörbücher nach der gewünschten Reihenfolge benennen, etwa `01.mp3`, `02.mp3`. Unter Windows verwendet der Import bei Bedarf das mit eingerichtete FFprobe des Workers. Unter Linux muss FFprobe im Suchpfad des Servers verfügbar sein. Unterstützte Audioformate sind MP3, M4A, M4B, Ogg, WAV und FLAC. Die Wiedergabe ist vom jeweiligen Browsercodec abhängig.
 
-Die Bibliothek zeigt nur belegte Rubriken. **Hörbücher** enthalten reine Hörfassungen, **E-Books** die Textfassungen und **Audilege** Bücher mit verknüpftem Text und Ton. Ein bereits vertontes EPUB mit gültigen Zeitmarken landet direkt in **Audilege**. **Podcasts** zeigt zuerst die neuesten Folgen über alle Sendungen. Über **Nach Podcast** lässt sich eine einzelne Sendung auswählen. Die Angaben stammen aus dem Feed.
+Die Bibliothek zeigt nur belegte Rubriken. Ein Buch mit synchronisiertem Text und Ton erscheint unter **Audilege**, **E-Books** und **Hörbücher**. Unter **Alle** hat es einen gemeinsamen Eintrag. Im Hörbuchregal siehst du das Hörbuchcover und kannst direkt „Hören“ wählen. Im E-Book-Regal stehen das Buchcover und „Lesen“ im Vordergrund. Ein bereits vertontes EPUB mit gültigen Zeitmarken lässt sich sofort über **Audilege** öffnen. **Podcasts** zeigt zuerst die neuesten Folgen über alle Sendungen. Über **Nach Podcast** lässt sich eine einzelne Sendung auswählen. Die Angaben stammen aus dem Feed.
 
 ## EPUB und Hörbuch verbinden
 

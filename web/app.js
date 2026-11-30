@@ -77,6 +77,16 @@ function groupEditions(list){
     return [book];
   });
 }
+function inLibraryCategory(book,key){
+  return book.category===key || (book.category==="audilege" && (key==="ebook" || key==="audio"));
+}
+function availableShelfCategories(){
+  return Object.keys(categories).filter(key=>books.some(book=>inLibraryCategory(book,key)) || (key==="podcast" && subscriptions.length));
+}
+function audilegeShelfMode(book){
+  if(book.category!=="audilege"||shelfPage!=="library"||discovering||$("bookSearch").value.trim())return null;
+  return {audio:"listen",ebook:"read",audilege:"along"}[category]||null;
+}
 function editionFinished(book){return book.played||book.readingProgress>=100;}
 function unfinishedActivity(book){
   return Boolean(book.updatedAt) && !book.played && book.readingProgress>0 && book.readingProgress<100;
@@ -89,10 +99,10 @@ function matchesShelfStatus(book){
 function renderShelf(){
   if(renderCollection())return;
   const term=$("bookSearch").value.trim().toLocaleLowerCase();
-  const groups=Object.keys(categories).filter(k=>books.some(b=>b.category===k)||(k==="podcast"&&subscriptions.length));
+  const groups=availableShelfCategories();
   if(category&&!groups.includes(category))category="";
   const matching=books.filter(b=>[b.title,...b.authors.map(a=>a.name),b.metadata?.tags,b.metadata?.series,b.podcast?.show,b.podcast?.creator].join(" ").toLocaleLowerCase().includes(term));
-  const visible=(category?matching:groupEditions(matching)).filter(matchesShelfStatus);
+  const visible=(category?matching.filter(b=>inLibraryCategory(b,category)):groupEditions(matching)).filter(matchesShelfStatus);
   visible.sort(compareBooks);
   renderSidebarCategories(groups);
   renderResume(!term&&!category&&!discovering&&!$("shelfStatus").value);
@@ -109,14 +119,14 @@ function renderShelf(){
     return;
   }
   const status=$("shelfStatus");
-  if(status.value&&!visible.some(b=>!category||b.category===category)){
+  if(status.value&&!visible.length){
     const empty=el("div",null,"empty");
     empty.append(el("p",tr("Keine passenden Titel gefunden.")),action(tr("Statusfilter zurücksetzen"),()=>{
       status.value="";renderShelf();rememberRoute("shelf",null,null,true);status.focus({preventScroll:true});
     }));
     shelf.append(empty);return;
   }
-  if(category==="podcast"){podcastShelf(shelf,visible.filter(b=>b.category==="podcast"),term);return;}
+  if(category==="podcast"){podcastShelf(shelf,visible,term);return;}
   if(discovering&&!category){
     const grid=el("div",null,"grid");
     for(const b of visible.filter(b=>b.category!=="podcast"))grid.append(bookTile(b));
@@ -127,7 +137,7 @@ function renderShelf(){
   }
   for(const k of groups.filter(k=>!category||k===category)){
     if(k==="podcast"){podcastOverview(shelf,term);continue;}
-    const titles=visible.filter(b=>b.category===k);
+    const titles=category?visible:visible.filter(b=>b.category===k);
     if(!titles.length)continue;
     shelf.append(el("h2",categories[k]));
     const grid=el("div",null,"grid");shelf.append(grid);
@@ -136,7 +146,8 @@ function renderShelf(){
   if(!shelf.children.length)shelf.append(el("p",tr("Keine passenden Titel gefunden."),"empty"));
 }
 function completedArtwork(book){
-  const artwork=el("span",null,"shelfArtwork");artwork.append(cover(book.shelfArtwork||book));
+  const artwork=el("span",null,"shelfArtwork");
+  artwork.append(cover(book.shelfArtwork||book,audilegeShelfMode(book)==="listen"?"audio":""));
   if(book.shelfFinished??editionFinished(book)){
     const check=el("span","✓","shelfCompleted");
     check.setAttribute("role","img");check.setAttribute("aria-label",tr(book.category==="podcast"?"Gehört":"Abgeschlossen"));
@@ -187,9 +198,7 @@ function imports(b=null,editions={choices:[],suggested:null}){
     if(group.children.length)select.append(group);
   }
   $("companionLabel").hidden=!matches.length;
-  const preferred=libraryLinks.find(r=>r.kind==="companion"&&(r.book===b?.id||Number(r.target)===b?.id));
-  const other=preferred&&(preferred.book===b.id?Number(preferred.target):preferred.book);
-  const chosen=matches.some(x=>x.id===other)?other:editions.suggested;
+  const chosen=editions.suggested;
   if(!chosen&&matches.some(x=>x.sameFolder))select.prepend(new Option(tr("Ausgabe auswählen"),"choose",true,true));
   else select.value=chosen?String(chosen):"";
   sourceChoice();

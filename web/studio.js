@@ -65,7 +65,7 @@ async function aiStudio(){
   const [changedLabel,changed]=check(uiLanguage==="de"?"Neue und geänderte Titel":"New and changed titles",true);box.append(changedLabel);
   const options=el("div",null,"reviewChecks");box.append(options);
   const [autoLabel,autoApply]=check(tr("Eindeutige Ergänzungen automatisch übernehmen"),true);box.append(autoLabel);
-  const checks=Object.entries(s.checks).filter(([key])=>cfg.enabled||["metadata","series","names"].includes(key)).map(([key,title])=>{const [l,n]=check(tr(title),true);n.value=key;options.append(l);return n;});
+  const checks=Object.entries(s.checks).filter(([key])=>cfg.enabled||["metadata","series","names","pair","cover"].includes(key)).map(([key,title])=>{const [l,n]=check(tr(title),true);n.value=key;options.append(l);return n;});
   const run=tool(tr("Prüfung starten"),async()=>{await aiApi("run",{book:/^\d+$/.test(scope.value)?scope.value:null,category:scope.value in categories?scope.value:null,changed:changed.checked,autoApply:autoApply.checked,checks:checks.filter(n=>n.checked).map(n=>n.value)});await aiStudio();},"primary");
   box.append(run);
   const active=s.jobs.find(r=>r.state==="running");
@@ -76,7 +76,8 @@ async function aiStudio(){
   const applied=s.suggestions.filter(p=>p.state==="applied").length;
   if(applied){history.append(el("summary",tr("Übernommene Änderungen")+" · "+applied),appliedList);box.append(history);}
   for(const p of s.suggestions){
-    const row=el("article"),current=el("small",tr(p.evidence)),value=input("text",p.new);row.append(el("h3",p.title),el("p",tr(s.checks[p.kind])+" · "+p.field),el("p",p.reason),current);
+    const field=p.kind==="cover"?tr(p.field==="audio"?"Audiocover":"Buchcover"):(metadataFields[p.field]||p.field);
+    const row=el("article"),current=el("small",tr(p.evidence)),value=input("text",p.new);row.append(el("h3",p.title),el("p",tr(s.checks[p.kind])+" · "+field),el("p",tr(p.reason)),current);
     const mutable=["metadata","series","names"].includes(p.kind);
     if(mutable){row.append(el("p",tr("Bisher: ")+(p.old||"—")),labelControl(tr("Vorschlag"),value));value.disabled=p.state!=="pending";}
     else if(p.kind==="cover"){

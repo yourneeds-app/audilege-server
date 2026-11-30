@@ -1,4 +1,4 @@
-# Audilege Server 0.4.33
+# Audilege Server 0.4.34
 
 On update, books marked as finished in previous Audiobookshelf imports are matched to your library for the corresponding profile. Open **Statistics → Imported completions** to review unresolved books, choose an edition or change an existing match.
 
@@ -37,6 +37,8 @@ On Linux, extract the release archive and run `sh start.sh` with Python 3.10 or 
 Open port 8472 at the server’s LAN address in a browser, or enter that address when adding a server profile in the Android app. For internet access, serve it through an HTTPS reverse proxy. Choose the interface language at sign-in or in Settings.
 
 ## Use the library
+
+A synchronized book appears in **Audilege**, **E-Books** and **Audiobooks** and has a single entry under **All**. In the audiobook shelf its audio cover and listening action take priority. In the e-book shelf its book cover and reading action come first.
 
 Select the server media folder from Administration. The server monitors Ebooks, Audiobooks, Readaloud and Podcasts. Subscribe with a podcast RSS URL to automatically keep the five newest episodes on this server. To create a synchronized edition, open a title and select its companion ebook or audio. After conversion, pick whether to keep the original managed files or move them into the recoverable trash. External source files remain under your control.
 

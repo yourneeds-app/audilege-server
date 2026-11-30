@@ -310,6 +310,10 @@ class Library:
                                          WHERE j.state='done' AND b.merged_into=j.book ORDER BY j.id DESC"""):
                     inherit_companion_cover(db,*row)
                 maintenance.setting(db,"companion_cover_roles",True)
+            if not maintenance.get_setting(db,"edition_cover_review_v2",False):
+                # Legacy candidates were not validated against their cover medium.
+                db.execute("UPDATE suggestions SET state='superseded' WHERE kind='cover' AND state='pending'")
+                maintenance.setting(db,"edition_cover_review_v2",True)
         self.wakeup = Event()
 
     @contextmanager
