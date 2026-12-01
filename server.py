@@ -35,6 +35,7 @@ import abs_completion
 import linked_media
 from activity import merged
 import maintenance
+import dictionary_lookup
 
 
 def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=False,subscribed_podcasts=False):
@@ -60,7 +61,7 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
     if storage_roots is not None:
         storage_column += "(SELECT x.path FROM readalong_exports x WHERE x.edition=b.edition) AS export_path,"
     for b in db.execute("SELECT "+storage_column+""" b.*,e.cover,p.data,pi.feed,pi.show_title,pi.published,pf.id AS subscription,
-        pa.revision AS show_art_revision,
+        pa.revision AS show_art_revision,pg.available AS episode_guide,
         pi.metadata AS episode_metadata,coalesce(nullif(pf.creator,''),pi.creator) AS creator,
         EXISTS(SELECT 1 FROM player_items i WHERE i.book=b.id AND i.owner=? AND i.kind='played') AS played,
         (EXISTS(SELECT 1 FROM book_covers c WHERE c.book=b.id) OR EXISTS(SELECT 1 FROM role_covers c WHERE c.book=b.id)
@@ -68,6 +69,7 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
                    (c.book=b.id OR c.book IN (SELECT id FROM books WHERE merged_into=b.id)))) AS custom_cover FROM books b JOIN editions e ON e.id=b.edition
         LEFT JOIN podcast_items pi ON pi.book=b.id LEFT JOIN podcast_feeds pf ON pf.url=pi.feed
         LEFT JOIN podcast_art pa ON pa.feed=pf.id
+        LEFT JOIN podcast_guides pg ON pg.book=b.id
         LEFT JOIN progress p ON p.edition=b.edition AND p.owner=? WHERE
         ((? IS NULL AND b.merged_into IS NULL) OR b.id=?)"""+where+" ORDER BY b.title COLLATE NOCASE,b.id",args):
         prog = json.loads(b["data"]) if b["data"] else {}
@@ -122,7 +124,8 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
             local_metadata=out[-1]["metadata"]
             out[-1]["metadata"]=json.loads(b["episode_metadata"])|local_metadata
             out[-1]["podcast"]={"show":b["show_title"],"creator":b["creator"],"published":b["published"],
-                                "key":hashlib.sha256(b["feed"].encode()).hexdigest(),"subscriptionId":b["subscription"]}
+                                "key":hashlib.sha256(b["feed"].encode()).hexdigest(),"subscriptionId":b["subscription"],
+                                "guide":bool(b["episode_guide"])}
     if show_editions:
         # A renamed linked file may retain an old catalogue entry. Hide that entry
         # only when an equivalent title still has an accessible source.
@@ -281,8 +284,8 @@ def stats(db,owner):
 
 @lru_cache(maxsize=1)
 def browser_bundle():
-    scripts = ('locale.js', 'app.js', 'reading.js', 'workspace.js', 'reader-phrases.js', 'passage.js', 'dashboard.js', 'preferences.js', 'collection.js', 'controls.js', 'studio.js')
-    return b"\n;\n".join((ROOT/"web"/name).read_bytes() for name in scripts)
+    scripts = ('locale.js', 'app.js', 'reading.js', 'workspace.js', 'reader-phrases.js', 'passage.js', 'dashboard.js', 'preferences.js', 'collection.js', 'controls.js', 'reader-notes.js', 'studio.js')
+    return b"\n;\n".join((ROOT/"web"/name).read_bytes() for name in (*scripts, "podcast-guide.js", "player-tools.js", "dictionary.js"))
 
 
 def edition_index(folder, file_id, compressed, cover):
@@ -469,6 +472,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200,"application/javascript; charset=utf-8",len(payload))
             if self.command!="HEAD":self.wfile.write(payload)
             return
+        assets["/dictionary-notices.txt"] = "dictionary-notices.txt"
         if method=="GET" and path in assets:
             f=ROOT/"web"/assets[path]
             return self.stream(f,mimetypes.guess_type(f.name)[0] or "application/octet-stream",False)
@@ -497,6 +501,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.output(result)
             bearer=self.headers.get("Authorization","")
             owner=self.lib.identity(db,bearer[7:],"access") if bearer.startswith("Bearer ") else self.lib.identity(db,self.cookies(),"web")
+            if path=="/web/dictionary" and method=="GET":
+                return self.output(dictionary_lookup.lookup(ROOT/"web",param("language"),param("word")))
             if path.startswith("/web/admin/"):
                 if method == "POST":
                     db.execute("BEGIN IMMEDIATE")
@@ -735,7 +741,7 @@ class Handler(BaseHTTPRequestHandler):
                 rows=catalog(db,owner,storage_roots=self.catalog_roots(),show_editions=True)
                 if data.get("filter"):
                     rows=sorted((b for b in rows if 0<b["readingProgress"]<100),key=lambda b:b["updatedAt"],reverse=True)
-                return self.output(dict(items=rows[page*size:(page+1)*size],total=len(rows),sharedQueue=True,sharedBookmarks=True))
+                return self.output(dict(items=rows[page*size:(page+1)*size],total=len(rows),sharedQueue=True,sharedBookmarks=True,sharedAnnotations=True))
             if path=="/api/v1/dashboard/scrollers/continue-reading" and method=="GET":
                 rows=sorted((b for b in catalog(db,owner) if not b["played"] and 0<b["readingProgress"]<100),key=lambda b:b["updatedAt"],reverse=True)
                 return self.output({"books":rows[:50],"total":len(rows)})
@@ -749,6 +755,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.output({"items":[book for book in newest.values()
                                              if not book["played"] and book["readingProgress"]<100]})
             marks=re.fullmatch(r"/api/v1/books/(\d+)/bookmarks",path)
+            guide=re.fullmatch(r"/api/v1/books/(\d+)/podcast-guide",path)
+            if guide and method=="GET":
+                row=db.execute("SELECT data FROM podcast_guides WHERE book=? AND available=1",(int(guide[1]),)).fetchone()
+                if not row:raise KeyError("Kein Episodenführer vorhanden.")
+                return self.output(json.loads(row["data"]))
             if marks and method in ("GET","POST"):
                 data=self.body() if method=="POST" else None
                 result=maintenance.sync_bookmarks(db,owner,int(marks[1]),int(param("fileId")),data)

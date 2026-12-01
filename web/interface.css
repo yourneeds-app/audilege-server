@@ -57,3 +57,8 @@ nav button{display:flex;align-items:center;gap:.8rem;padding:.7rem 1rem;border-r
 @media(max-width:575px){#detailHero,#reader[data-mode=listen] .player {grid-template-columns:1fr;gap:1.1rem}.coverStage {padding:1rem}#detailArt .art {height:12rem}.playerArt.coverStage .art{width:11rem}#readerTitle,#audioTitle {font-size:2rem}.modeActions {margin:.8rem 0}.episodeRow {gap:.5rem}.transport {gap:.25rem}.transport label{font-size:.8rem}}
 .catalogueMatch{display:flex;align-items:center;gap:.5rem;margin:.3rem 0}.catalogueMatch .match{flex:1;min-width:0;margin:0}.catalogueMatch>button+button{max-width:8rem}
 .importHistory>h3{margin:1rem 0 .5rem}.importHistory>details{margin-top:1rem}.importMatch{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.5rem 1rem;padding:.65rem 0;border-bottom:1px solid var(--line)}.importMatch small{display:block;color:var(--muted)}.importPicker{grid-column:1/-1;display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}.importPicker input,.importPicker select{flex:1 1 14rem;min-width:0;max-width:100%}.importPicker small{width:100%}
+:is(#pageText,#text) img { max-inline-size: 100%; max-block-size: 62vh; height: auto; object-fit: contain; }
+:is(#pageText,#text) table { border-collapse: collapse; inline-size: 100%; table-layout: fixed; font-size: .9em; }
+:is(#pageText,#text) :is(td,th) { border: 1px solid currentColor; padding: .25em; overflow-wrap: anywhere; }
+::highlight(audilege-note) { background-color: #f2cd72; color: #24211a; }
+.selectionActions { position: fixed; bottom: max(1.25rem, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 20; }

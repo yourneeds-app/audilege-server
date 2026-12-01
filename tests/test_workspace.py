@@ -68,6 +68,14 @@ class WorkspaceTest(TestCase):
         marks=self.call("/web/player")["marks"]
         self.assertEqual([m["label"] for m in marks],["Android","Web"])
         self.assertEqual((marks[0]["cfi"],marks[0]["audio_ms"]),(app["cfi"],1234))
+        annotation=app|{"end_cfi":"epubcfi(/6/2!/4/2/1:9)","quote":"Passage","note":"Erste Notiz"}
+        self.call(path,{"add":[annotation]})
+        self.call(path,{"add":[annotation|{"note":"Zweite Notiz"}]})
+        self.call(path,{"add":[app]})
+        self.assertEqual(self.call(path)["marks"][0]["note"],"Zweite Notiz")
+        self.assertEqual(self.call("/web/player")["marks"][0]["quote"],"Passage")
+        self.call(path,{"add":[annotation|{"note":""}]})
+        self.assertEqual(self.call(path)["marks"][0]["note"],"")
         self.lib.user("zweites-profil","fixture-password")
         other=self.call("/api/v1/auth/login",{"username":"zweites-profil","password":"fixture-password"})["accessToken"]
         headers={"Authorization":"Bearer "+other}
@@ -75,6 +83,7 @@ class WorkspaceTest(TestCase):
         self.call(path,{"remove":[web_mark["key"]]})
         self.assertEqual([m["label"] for m in self.call("/web/player")["marks"]],["Android"])
         self.call("/web/player",{"kind":"bookmark","book":book,"remove":marks[0]["id"]})
+        self.call(path,{"add":[annotation]})  # A delayed offline edit cannot resurrect a removed passage.
         self.assertEqual(self.call(path)["marks"],[])
 
     def test_podcast_auto_download_selects_latest_of_subscribed_shows(self):

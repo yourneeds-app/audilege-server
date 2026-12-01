@@ -361,6 +361,9 @@ def audio_epub(target, tracks, title, author, *, linked=False, title_folder="", 
     has_picture=False
     with zipfile.ZipFile(target, "w") as z:
         z.writestr("mimetype", "application/epub+zip")
+        if podcast and podcast.get("guide") and podcast["guide"]["available"]:
+            z.writestr("podcast-guide.json",podcast["guide"]["data"],compress_type=zipfile.ZIP_DEFLATED)
+            items.append('<item id="episode-guide" href="podcast-guide.json" media-type="application/json"/>')
         z.writestr("META-INF/container.xml", '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
         for i, (track, label) in enumerate(tracks):
             metadata = probe(track)

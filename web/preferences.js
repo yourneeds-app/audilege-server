@@ -126,9 +126,17 @@ function skipPref(key,label,button,direction){
 }
 skipPref("back",tr("Zurückspringen"),"skipBack",-1);skipPref("forward",tr("Vorspringen"),"skipForward",1);
 preference(audioPrefs,"rewind",tr("Rücksprung beim Fortsetzen"),[["0",tr("Aus")],["2","2 s"],["5","5 s"],["10","10 s"]],"0",()=>{});
+preference(audioPrefs,"sentenceResume",tr("Nach längerer Pause am Satzanfang fortsetzen"),[["off",tr("Aus")],["on",tr("Ab 30 Sekunden Pause")]],"off",()=>{});
 let pausedBook=null;
-media.addEventListener("pause",()=>{if(publication&&!loading)pausedBook={pub:publication,chapter,at:Date.now()};});
+media.addEventListener("pause",()=>{if(publication&&!loading)pausedBook={pub:publication,chapter,at:Date.now(),position:offsetOf(cueIndex)+within()};});
 media.addEventListener("play",()=>{
   const old=pausedBook;pausedBook=null;
-  if(old?.pub===publication&&old.chapter===chapter&&Date.now()-old.at>3000&&Number(prefs.rewind)>0)skipAudio(-Number(prefs.rewind));
+  if(!old||old.pub!==publication||!publication||old.chapter!==chapter||isPaged()||
+      Math.abs(old.position-offsetOf(cueIndex)-within())>.5)return;
+  const pauseMs=Date.now()-old.at;
+  if(current.category==="audilege"&&prefs.sentenceResume==="on"&&pauseMs>=30000){
+    const start=resumeSentenceCue(section(),cueIndex);
+    if(start!==null){setCue(start,0,true);return;}
+  }
+  if(pauseMs>3000&&Number(prefs.rewind)>0)skipAudio(-Number(prefs.rewind));
 });

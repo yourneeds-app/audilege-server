@@ -161,3 +161,7 @@ main.page:has(#miniPlayer:not([hidden])) {padding-bottom:5.5rem}
 .jobProgress{display:flex;align-items:center;gap:.65rem;width:100%;margin:.4rem 0}
 .jobProgress progress{flex:1;max-width:24rem;accent-color:var(--accent)}
 .jobProgress span{font-variant-numeric:tabular-nums}
+.episodeGuideBody { display: grid; gap: .75rem; margin-block: 1rem; }
+.episodeGuideRows { display: grid; gap: .15rem; max-height: 45vh; overflow-y: auto; }
+.episodeGuideRows button { text-align: start; white-space: normal; }
+.episodeGuideRows p { margin-block: .35rem; }

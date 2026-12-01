@@ -13,6 +13,12 @@ function coverImage(url,classes,fallback){
   };
   img.src=url;return img;
 }
+function listeningArtworkUrl(book,role,fullSize=false) {
+  if(!book.cover && !(role==="audio" && book.category==="audilege"))return null;
+  if(book.podcast?.subscriptionId&&book.coverRevision)return podcastCoverUrl(book.podcast.subscriptionId,book.coverRevision);
+  const strict=book.category==="audilege"&&role==="audio"?"&strict=true":"";
+  return "api/v1/books/"+book.id+(fullSize?"/cover?art=":"/thumbnail?size=360&art=")+role+strict+"&rev="+encodeURIComponent(book.coverRevision||"");
+}
 function cover(book,variant="",fullSize=false) {
   const role=variant||(["audio","podcast"].includes(book.category)?"audio":"book");
   const classes=role==="audio"?"art audioArt":"art";
@@ -20,13 +26,8 @@ function cover(book,variant="",fullSize=false) {
     const placeholder=el("span",null,classes+" noCover");placeholder.setAttribute("aria-hidden","true");
     placeholder.append(el("span",book.title));return placeholder;
   }
-  if(!book.cover&&!(variant==="audio"&&book.category==="audilege"))return fallback();
-  if(book.podcast?.subscriptionId&&book.coverRevision){
-    return coverImage(podcastCoverUrl(book.podcast.subscriptionId,book.coverRevision),classes,fallback);
-  }
-  const strict=book.category==="audilege"&&role==="audio"?"&strict=true":"";
-  const url="api/v1/books/"+book.id+(fullSize?"/cover?art=":"/thumbnail?size=360&art=")+role+strict+"&rev="+encodeURIComponent(book.coverRevision||"");
-  return coverImage(url,classes,fallback);
+  const url=listeningArtworkUrl(book,role,fullSize);
+  return url?coverImage(url,classes,fallback):fallback();
 }
 function renderResume(visible) {
   const box=$("resume");box.replaceChildren();

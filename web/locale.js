@@ -115,6 +115,15 @@ Object.assign(strings,{
 Object.assign(strings,{"Zuletzt gelesen":"Last read","Zuletzt gehört":"Last listened to","Zuletzt mitgelesen":"Last read along",
   "Zuletzt geöffnet":"Last opened","Weiterlesen":"Continue reading","Weiterhören":"Continue listening","Weiter mitlesen":"Continue read-along",
   "Auch angefangen":"Also in progress","Neu im Regal":"New on your shelf","Deine Podcasts":"Your podcasts","Kapitel {n}":"Chapter {n}"});
+Object.assign(strings, {
+  "Hörverlauf":"Listening history", "Vor dem Sprung":"Before jump",
+  "Tempo für diese Sendung":"Speed for this show", "Tempo für dieses Buch":"Speed for this book",
+  "Hier erscheinen frühere Sprünge und Schlaftimerpositionen.":"Past jumps and sleep timer positions appear here.",
+  "Intro dieser Sendung überspringen":"Skip intro for this show", "Sendung":"Show",
+  "Nach längerer Pause am Satzanfang fortsetzen":"Resume at the sentence start after a long pause",
+  "Ab 30 Sekunden Pause":"After a pause of 30 seconds",
+  "Die Wiedergabeeinstellungen konnten nicht gespeichert werden.":"Could not save your listening preferences."
+});
 function tr(text){return uiLanguage==="en"&&Object.hasOwn(strings,text)?strings[text]:text;}
 Object.assign(strings,{"Kapitel noch {time}":"Chapter left {time}","Buch noch {time}":"Book left {time}","Sprung rückgängig":"Undo jump"});
 Object.assign(strings,{"Läuft seit {time}":"Running for {time}","Aktuelle Phase seit {time}":"Current stage for {time}"});
@@ -152,3 +161,7 @@ Object.assign(strings,{
 });
 Object.assign(strings,{"Importierte Abschlüsse":"Imported completions","zugeordnet":"matched","Offene Zuordnungen":"Unmatched books","Mehrere passende Ausgaben":"Multiple matching editions","Kein eindeutiger Titel":"No unique match","Titel zuordnen":"Match title","Alle importierten Fortschrittswerte":"All imported progress","Zugeordnet":"Matched","Titel oder Autor suchen":"Search by title or author","Ausgabe wählen":"Choose an edition","Bitte die Suche eingrenzen.":"Refine your search to see more titles.","Als abgeschlossen zuordnen":"Match and mark as finished"});
 strings["Zuordnung ändern"]="Change match";
+Object.assign(strings, {"Fußnote":"Footnote","Textauswahl":"Selected text","Nachschlagen":"Look up","Markieren":"Highlight",
+  "Notiz":"Note","Notiz bearbeiten":"Edit note","Markierungen und Notizen":"Highlights and notes",
+  "Hier erscheinen deine markierten Textstellen.":"Your highlighted passages appear here.","Zur Lesestelle zurück":"Back to reading position",
+  "Hier lesen":"Read here","Ab hier hören":"Listen from here","Notizen exportieren":"Export notes"});

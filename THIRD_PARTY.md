@@ -24,3 +24,5 @@ The downloadable server packages include the Audilege worker scripts and npm loc
 | Ubuntu on WSL | The Windows worker uses an Ubuntu environment. Its packages carry their own license and copyright files. |
 
 The npm lockfile records the exact artifacts and integrity hashes of the worker's dependencies. All library media reside on the user's server. Android AirPlay notices and corresponding sources are distributed with the [Android release](https://github.com/yourneeds-app/audilege/releases).
+
+The German and English offline dictionaries contain adapted Wiktionary data under CC BY-SA 4.0. [Contributors, sources and changes](web/dictionary-notices.txt)

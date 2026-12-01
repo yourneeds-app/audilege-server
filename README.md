@@ -1,4 +1,8 @@
-# Audilege Server 0.4.34
+# Audilege Server 0.4.35
+
+Im Reader öffnet eine Textauswahl das Wörterbuch, Markierungen und Notizen. Deutsch, Deutsch–Englisch und Englisch–Deutsch sind im Paket enthalten. Der Server schlägt lokal nach. Im Reader lassen sich Notizen bearbeiten und exportieren. Android ab 0.4.55 kann die Textstellen über dasselbe Profil mit dem Webreader teilen. Bei vorhandenen Zeitmarken lässt sich die markierte Stelle auch hören.
+
+Der Hörverlauf merkt sich Sprünge und den Ablauf des Schlaftimers im jeweiligen Browser. Tempo und Podcast-Intro lassen sich pro Buch bzw. Sendung einstellen. Abonnierte Folgen nutzen Kapitel und durchsuchbare Transkripte, wenn der Feed sie bereitstellt. Bei zeitcodierten Einträgen springt der Player an die gewählte Stelle.
 
 Abgleichaufträge zeigen den gemessenen Fortschritt je Phase. Unter Linux nach dem Update `sh worker/install.sh` im neuen Serverordner ausführen, damit der installierte Worker die Fortschrittswerte meldet.
 

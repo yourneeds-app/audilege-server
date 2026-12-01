@@ -17,11 +17,13 @@ from urllib.parse import urlsplit
 from urllib.request import Request,urlopen
 from zipfile import ZipFile
 
-VERSION="0.4.34"
+VERSION="0.4.35"
 REPO="https://github.com/yourneeds-app/audilege-server"
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS player_items(owner INTEGER,book INTEGER,kind TEXT,value TEXT,PRIMARY KEY(owner,book,kind));
 CREATE TABLE IF NOT EXISTS bookmarks(id INTEGER PRIMARY KEY,owner INTEGER,book INTEGER,edition INTEGER,chapter INTEGER,offset INTEGER,cue INTEGER,label TEXT);
+CREATE TABLE IF NOT EXISTS removed_bookmarks(owner INTEGER,book INTEGER,edition INTEGER,client_id TEXT,
+    PRIMARY KEY(owner,book,edition,client_id));
 CREATE TABLE IF NOT EXISTS retention(job INTEGER PRIMARY KEY,decision TEXT DEFAULT 'pending');
 CREATE TABLE IF NOT EXISTS readalong_exports(edition INTEGER PRIMARY KEY,filename TEXT,path TEXT);
 CREATE TABLE IF NOT EXISTS uploaded_originals(job INTEGER PRIMARY KEY,folder TEXT NOT NULL);
@@ -266,10 +268,19 @@ def store_bookmark(db,owner,book,edition,data,client_id=None):
     audio_ms=data.get("audio_ms")
     if audio_ms is not None:
         audio_ms=max(0,min(2**31-1,int(audio_ms)))
-    db.execute("""INSERT OR IGNORE INTO bookmarks(owner,book,edition,chapter,offset,cue,label,client_id,cfi,anchor,audio_ms)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+    # Older clients retry unchanged bookmarks without annotation fields. Only an
+    # explicit edit may replace the quote or note already stored by another client.
+    db.execute("""INSERT INTO bookmarks(owner,book,edition,chapter,offset,cue,label,client_id,cfi,anchor,audio_ms,end_cfi,quote,note)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(owner,client_id) WHERE client_id IS NOT NULL DO UPDATE SET
+        end_cfi=coalesce(excluded.end_cfi,bookmarks.end_cfi),
+        quote=coalesce(excluded.quote,bookmarks.quote),note=coalesce(excluded.note,bookmarks.note)
+        WHERE bookmarks.book=excluded.book AND bookmarks.edition=excluded.edition""",
         (owner,book,edition,max(0,int(data["chapter"])),max(0,int(data["offset"])),int(data.get("cue",-1)),
-         str(data["label"])[:220],client_id,str(cfi)[:4096] if cfi else None,str(anchor)[:512] if anchor else None,audio_ms))
+         str(data["label"])[:220],client_id,str(cfi)[:4096] if cfi else None,str(anchor)[:512] if anchor else None,audio_ms,
+         str(data["end_cfi"])[:4096] if data.get("end_cfi") is not None else None,
+         str(data["quote"])[:16384] if data.get("quote") is not None else None,
+         str(data["note"])[:16384] if data.get("note") is not None else None))
 
 
 def sync_bookmarks(db,owner,book,edition,data=None):
@@ -283,12 +294,16 @@ def sync_bookmarks(db,owner,book,edition,data=None):
                 db.execute("DELETE FROM bookmarks WHERE owner=? AND book=? AND edition=? AND id=?",
                            (owner,book,edition,int(key.removeprefix("server:"))))
             else:
+                key=str(uuid.UUID(key))
+                db.execute("INSERT OR IGNORE INTO removed_bookmarks VALUES(?,?,?,?)",(owner,book,edition,key))
                 db.execute("DELETE FROM bookmarks WHERE owner=? AND book=? AND edition=? AND client_id=?",
                            (owner,book,edition,key))
         removed=set(data.get("remove",[]))
         for mark in data.get("add",[]):
             key=str(uuid.UUID(mark["key"]))
-            if key not in removed:
+            deleted=db.execute("SELECT 1 FROM removed_bookmarks WHERE owner=? AND book=? AND edition=? AND client_id=?",
+                               (owner,book,edition,key)).fetchone()
+            if key not in removed and not deleted:
                 store_bookmark(db,owner,book,edition,mark,key)
     rows=db.execute("SELECT * FROM bookmarks WHERE owner=? AND book=? AND edition=? ORDER BY id DESC",(owner,book,edition))
     return {"marks":[dict(row)|{"key":row["client_id"] or f'server:{row["id"]}'} for row in rows]}
@@ -305,6 +320,9 @@ def player(db,owner,d=None):
         if not row:raise KeyError(book)
         if kind=="bookmark":
             if d.get("remove"):
+                db.execute("""INSERT OR IGNORE INTO removed_bookmarks
+                    SELECT owner,book,edition,client_id FROM bookmarks
+                    WHERE owner=? AND book=? AND id=? AND client_id IS NOT NULL""",(owner,book,int(d["remove"])))
                 db.execute("DELETE FROM bookmarks WHERE owner=? AND book=? AND id=?",(owner,book,int(d["remove"])))
             else:
                 if row[0]!=d.get("edition"):raise ValueError("Ausgabe hat sich geändert.")

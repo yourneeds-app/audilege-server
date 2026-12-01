@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NUL
 CREATE TABLE IF NOT EXISTS tokens(hash BLOB PRIMARY KEY,owner INTEGER NOT NULL,kind TEXT NOT NULL,expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS podcast_items(feed TEXT,guid TEXT,book INTEGER NOT NULL,show_title TEXT NOT NULL,PRIMARY KEY(feed,guid));
 CREATE UNIQUE INDEX IF NOT EXISTS podcast_book ON podcast_items(book);
+CREATE TABLE IF NOT EXISTS podcast_guides(book INTEGER PRIMARY KEY,fingerprint TEXT NOT NULL,due INTEGER NOT NULL,
+                                         data TEXT NOT NULL,available INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS podcast_feeds(id INTEGER PRIMARY KEY AUTOINCREMENT,url TEXT NOT NULL UNIQUE,title TEXT NOT NULL,creator TEXT NOT NULL,owner INTEGER NOT NULL,due INTEGER NOT NULL DEFAULT 0,checked INTEGER,error TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS podcast_art(feed INTEGER PRIMARY KEY,source TEXT NOT NULL,mime TEXT NOT NULL,image BLOB NOT NULL,revision TEXT NOT NULL);
 CREATE TRIGGER IF NOT EXISTS delete_podcast_art AFTER DELETE ON podcast_feeds BEGIN DELETE FROM podcast_art WHERE feed=OLD.id; END;
@@ -232,7 +234,8 @@ class Library:
             db.execute("""CREATE TRIGGER IF NOT EXISTS book_added_at AFTER INSERT ON books WHEN NEW.added_at IS NULL
                        BEGIN UPDATE books SET added_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=NEW.id; END""")
             bookmark_columns={r[1] for r in db.execute("PRAGMA table_info(bookmarks)")}
-            for column,kind in (("client_id","TEXT"),("cfi","TEXT"),("anchor","TEXT"),("audio_ms","INTEGER")):
+            for column,kind in (("client_id","TEXT"),("cfi","TEXT"),("anchor","TEXT"),("audio_ms","INTEGER"),
+                                ("end_cfi","TEXT"),("quote","TEXT"),("note","TEXT")):
                 if column not in bookmark_columns:
                     db.execute(f"ALTER TABLE bookmarks ADD COLUMN {column} {kind}")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS bookmark_client_id ON bookmarks(owner,client_id) WHERE client_id IS NOT NULL")
@@ -272,11 +275,14 @@ class Library:
             bump_catalog="""INSERT INTO server_settings VALUES('catalog_revision',lower(hex(randomblob(16))))
                             ON CONFLICT(key) DO UPDATE SET value=excluded.value"""
             for table, fields in (("podcast_feeds",("title","creator")),("podcast_art",("revision",)),
-                                  ("podcast_items",("show_title","creator","published","metadata"))):
+                                  ("podcast_items",("show_title","creator","published","metadata")),
+                                  ("podcast_guides",("available",))):
                 different=" OR ".join(f"NEW.{field} IS NOT OLD.{field}" for field in fields)
                 db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_catalog_update AFTER UPDATE OF {','.join(fields)}
                             ON {table} WHEN {different} BEGIN {bump_catalog}; END""")
             for event in ("INSERT","DELETE"):
+                db.execute(f"""CREATE TRIGGER IF NOT EXISTS podcast_guides_catalog_{event} AFTER {event}
+                               ON podcast_guides BEGIN {bump_catalog}; END""")
                 db.execute(f"""CREATE TRIGGER IF NOT EXISTS podcast_art_catalog_{event} AFTER {event}
                            ON podcast_art BEGIN {bump_catalog}; END""")
             if "archived_title" not in [r[1] for r in db.execute("PRAGMA table_info(sessions)")]:
@@ -440,6 +446,9 @@ class Library:
                     db.execute("INSERT INTO podcast_items(feed,guid,book,show_title,published,creator,metadata) VALUES(?,?,?,?,?,?,?)",
                                (podcast["feed"],podcast["guid"],book,podcast["show"],podcast.get("published"),
                                 podcast.get("creator"),json.dumps(podcast.get("metadata") or {})))
+                    if podcast.get("guide"):
+                        from podcast_guides import store
+                        store(db,book,podcast["guide"])
                     if podcast.get("art") and subscription is None:
                         mime,image=podcast["art"]
                         db.execute("INSERT INTO book_covers VALUES(?,?,?)",(book,mime,image))

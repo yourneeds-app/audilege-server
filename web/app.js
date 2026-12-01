@@ -380,6 +380,7 @@ async function sendPosition(key){
         result=(await api("api/v1/reading-progress","PUT",{writes:[entry]})).results[0];
         if(result.status!=="saved")throw Error(tr("Der Stand wurde erneut geändert."));
       }else if(publication?.fileId===entry.fileId){
+        recordAudioCheckpoint("jump");
         media.pause();dirty=false;loading=true;message(tr("Serverstand übernommen. Öffne den Titel erneut."));
       }
     }
@@ -460,6 +461,7 @@ async function closeReader(){
   resetDock();finishReadSession();
   recordListening();media.pause();const saved=queueProgress();generation++;publication=null;current=null;loadedAudio="";loadedChapter=-1;pendingSeek=null;
   media.removeAttribute("src");media.load();activeSpans=[];clearReadAlongPhrase();loading=false;
+  systemTransport();
   updateMiniPlayer();
   await saved;
 }
@@ -528,6 +530,7 @@ function setChapter(i){
   if(!cues.length){media.pause();media.removeAttribute("src");media.load();loadedAudio="";}
 }
 function nextSection(play){
+  if(stopAtChapter)recordAudioCheckpoint("timer");
   let i=chapter+1;while(i<publication.sections.length&&!publication.sections[i].cues.length)i++;
   if(play&&i===publication.sections.length){
     const advance=!stopAtChapter;
@@ -557,6 +560,7 @@ function updateCue(){
   const i=cues.findIndex(q=>q.path===c.path&&q.begin<=time&&time<q.end);
   if(i>=0){cueIndex=i;highlight();return;}
   if(!media.paused&&time>=c.end){
+    if(keepAudioTail(c,next))return;
     if(cueIndex+1<cues.length)setCue(cueIndex+1,0,true);
     else nextSection(true);
   }
@@ -619,7 +623,7 @@ async function openReader(book,resume=false,requestedMode=null,background=false)
   if(request!==readerRequest)return;
   const row=(fileId===pub.fileId?await knownProgress:null)??await readProgress(pub.fileId);
   if(request!==readerRequest)return;
-  loading=true;publication=pub;position=row;dirty=false;
+  loading=true;publication=pub;position=row;dirty=false;activateListeningOptions();
   const recentText=row.text.updatedAt && (!row.narration.updatedAt||row.text.updatedAt>row.narration.updatedAt);
   const lastMode=["read","listen","along"].includes(row.resumeMode)?row.resumeMode:(recentText?"read":"along");
   readerMode=requestedMode||(book.category==="audilege"?lastMode:book.category==="ebook"?"read":"listen");
@@ -648,6 +652,7 @@ async function openReader(book,resume=false,requestedMode=null,background=false)
   const fromText=recentText?(row.text.webOffset!=null && /!\/4\)$/.test(row.text.cfi||"")?row.text.webOffset:
     fromCfi(model,row.text.cfi)??row.text.webOffset??0):0;
   if(cues.length&&recentText)setCue(cueAtOffset(fromText));
+  if(!isPaged())prepareEpisodeIntro(row);
   loading=false;
   updateMiniPlayer();
   if(isPaged())syncMode(recentText?fromText:model?.anchors.get(cues[cueIndex]?.anchor)??0);

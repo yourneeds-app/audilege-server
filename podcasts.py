@@ -20,6 +20,7 @@ from xml.etree import ElementTree as ET
 
 from media_tools import command
 from metadata import image_type, plain
+import podcast_guides
 
 KEEP = 5
 INTERVAL = 15 * 60
@@ -93,7 +94,8 @@ def episodes(url):
         if key not in items:
             items[key]=dict(guid=key,title=(item.findtext("{*}title") or show)[:300],src=src,
                             ext=ext if ext in AUDIO_EXT else TYPES.get(mime,""),date=date,published=published,
-                            length=media.get("length"),description=plain(item.findtext("{*}description"),8000))
+                            length=media.get("length"),description=plain(item.findtext("{*}description"),8000),
+                            guide=podcast_guides.sources(item,base,channel.findtext("{*}language") or ""))
     channel_id=channel.findtext("{http://www.youtube.com/xml/schemas/2015}channelId") or ""
     channel_link=channel.findtext("{*}link") or ""
     youtube=youtube_channel(channel_id,channel_link)
@@ -315,6 +317,9 @@ def download(lib,url,show,creator,ep,subscription=None,order=(),art=None,metadat
                 subprocess.run(command(source,"--extract-audio"),stdout=stream,stderr=subprocess.DEVNULL,timeout=7200,check=True)
         podcast=dict(feed=url,guid=ep["guid"],show=show,creator=creator,published=ep["published"],
                      subscription=subscription,order=order,art=art,metadata=metadata or {})
+        refs=ep.get("guide",{})
+        if any(refs.values()):
+            podcast["guide"]=podcast_guides.refreshed(url,refs)
         try:
             book=lib.import_tracks([(target,ep["title"]+ext)],dict(category="podcast",title=ep["title"],author=show),podcast=podcast)
             return {"id":book}
@@ -344,6 +349,7 @@ def prune(db,url,order):
         db.execute("DELETE FROM editions WHERE book=?",(book,))
         db.execute("DELETE FROM book_covers WHERE book=?",(book,))
         db.execute("DELETE FROM podcast_items WHERE feed=? AND guid=?",(url,row["guid"]))
+        db.execute("DELETE FROM podcast_guides WHERE book=?",(book,))
         db.execute("DELETE FROM books WHERE id=?",(book,))
 
 
@@ -417,7 +423,19 @@ class Subscriptions:
         if not items:return
         failed=False
         for key in order[:KEEP]:
-            if key not in known:
+            if key in known and key in items:
+                # Requests run outside the write transaction, including for pre-update episodes.
+                with self.lib.db() as db:
+                    old=db.execute("""SELECT g.* FROM podcast_guides g JOIN podcast_items p ON p.book=g.book
+                                      WHERE p.feed=? AND p.guid=?""",(url,key)).fetchone()
+                refs=items[key]["guide"]
+                if old or any(refs.values()):
+                    result=podcast_guides.refreshed(url,refs,old)
+                    if result:
+                        with self.lib.db() as db:
+                            book=db.execute("SELECT book FROM podcast_items WHERE feed=? AND guid=?",(url,key)).fetchone()
+                            if book:podcast_guides.store(db,book[0],result)
+            elif key not in known:
                 try:
                     download(self.lib,url,show,creator,items[key],feed["id"],order,tuple(stored_art) if stored_art else None,
                              episode_metadata(items[key],metadata.get(key)))

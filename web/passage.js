@@ -2,24 +2,48 @@
 // Keep the original EPUB location on every run of displayed text. The two
 // reader modes use the same chapter model and create only local, inert markup.
 const passageCache = new WeakMap();
-const blockTags = new Set("p div section article blockquote h1 h2 h3 h4 h5 h6 ul ol li pre hr br".split(" "));
-const inlineTags = new Set("em strong b i sup sub small ruby rt".split(" "));
+const blockTags = new Set("p div section article aside figure figcaption blockquote h1 h2 h3 h4 h5 h6 ul ol li pre hr br table caption thead tbody tfoot tr th td dl dt dd".split(" "));
+const inlineTags = new Set("em strong b i sup sub small ruby rt a img".split(" "));
 let pageRuns = [], currentPassage = null, spokenPassage = null;
 
+function epubLink(path, raw) {
+  if (!raw || /^(?:[a-z][a-z\d+.\-]*:|\/|\\)/i.test(raw.trim())) return null;
+  try {
+    const url=new URL(raw,new URL(path.split("/").map(encodeURIComponent).join("/"),"https://epub.invalid/"));
+    if(url.origin!=="https://epub.invalid")return null;
+    return {path:decodeURIComponent(url.pathname.slice(1)),id:decodeURIComponent(url.hash.slice(1))};
+  } catch { return null; }
+}
 function chapterModel(xml, path) {
   const doc = new DOMParser().parseFromString(xml,"application/xml");
   const body = doc.getElementsByTagNameNS("*","body")[0];
   if (!body || doc.getElementsByTagName("parsererror").length) throw Error("EPUB-Abschnitt konnte nicht gelesen werden.");
-  const runs = [], anchors = new Map(), locations = new Map();
+  const runs = [], anchors = new Map(), locations = new Map(), notes = new Map();
   let content = "";
   function visit(element, cfi, inherited, sentence) {
-    const tag = element.localName.toLowerCase();
-    if (["script","style","iframe","object","svg","audio","video"].includes(tag) || element.hasAttribute("hidden")) return null;
+    let tag = element.localName.toLowerCase();
+    if (["script","style","iframe","object","audio","video","foreignobject"].includes(tag) || element.hasAttribute("hidden")) return null;
     const id = element.getAttribute("id");
     const anchor = id ? path + "#" + id : inherited;
     const types = (element.getAttributeNS("http://www.idpf.org/2007/ops","type") || "").split(/\s+/);
     if (types.includes("storyteller:sentence-span")) sentence = anchor;
+    if (tag==="image" && element.namespaceURI==="http://www.w3.org/2000/svg") tag="img";
     const branch = {tag:blockTags.has(tag)||inlineTags.has(tag)?tag:"span",children:[]};
+    if(tag==="img"){
+      branch.src=epubLink(path,element.getAttribute("src")||element.getAttribute("href")||element.getAttributeNS("http://www.w3.org/1999/xlink","href"));
+      branch.alt=element.getAttribute("alt")||element.getAttribute("aria-label")||element.parentElement?.querySelector("title")?.textContent||"";
+    }
+    if(tag==="a"){
+      branch.link=epubLink(path,element.getAttribute("href"));
+      branch.footnote=types.includes("noteref")||element.getAttribute("role")==="doc-noteref";
+    }
+    if(id && !tag.match(/^(span|i|b|em|strong)$/))notes.set(anchor,{
+      text:element.textContent.trim(),footnote:types.includes("footnote")||types.includes("endnote")||element.getAttribute("role")==="doc-footnote"
+    });
+    if(tag==="th"||tag==="td")for(const attr of ["rowspan","colspan","scope"]){
+      const value=element.getAttribute(attr)||"";
+      if((attr==="scope"&&["row","col","rowgroup","colgroup"].includes(value))||(attr!=="scope"&&/^[1-9]\d?$/.test(value)))branch[attr]=value;
+    }
     locations.set(cfi,content.length);
     if (id) anchors.set(anchor,content.length);
     let children = 0;
@@ -40,7 +64,7 @@ function chapterModel(xml, path) {
   }
   const bodyStep = ([...doc.documentElement.children].indexOf(body)+1)*2;
   const tree = visit(body,"/"+bodyStep,"","");
-  return {tree,runs,anchors,locations,content};
+  return {tree,runs,anchors,locations,content,notes,path};
 }
 async function getPassage(pub,index,book) {
   const sec=pub.sections[index];
@@ -87,6 +111,7 @@ function cueAtOffset(offset) {
   return last;
 }
 function renderPassage(root,model,paged) {
+  const pub=publication,book=current;
   const live=[];
   if(!paged){
     anchorNodes=new Map();sentenceNodes=new Map();activeSpans=[];
@@ -99,6 +124,31 @@ function renderPassage(root,model,paged) {
   function build(item) {
     if(item.text===undefined) {
       const node=document.createElement(item.tag);
+      if(item.tag==="img"){
+        node.alt=item.alt;
+        if(item.src)node.src="api/v1/epub/"+encodeURIComponent(book.id)+"/file/"+item.src.path.split("/").map(encodeURIComponent).join("/")+"?fileId="+encodeURIComponent(pub.fileId);
+        node.addEventListener("load",()=>{if(paged&&currentPassage===model&&isPaged())positionPage(pageOffset);},{once:true});
+      }
+      if(item.tag==="a" && item.link){
+        const index=pub.sections.findIndex(s=>s.path===item.link.path);
+        if(index!==-1){
+          node.href="#";
+          node.onclick=async event=>{
+            event.preventDefault();event.stopPropagation();
+            try{
+              const target=await getPassage(pub,index,book);
+              if(publication!==pub||!target)return;
+              const key=item.link.path+"#"+item.link.id,offset=target.anchors.get(key)??0;
+              const note=item.link.id&&target.notes.get(key);
+              if(note&&(item.footnote||note.footnote)){
+                sheet(tr("Fußnote")).append(el("p",note.text));return;
+              }
+              await locate(index,offset);
+            }catch(e){hint(e);}
+          };
+        }
+      }
+      for(const attr of ["rowspan","colspan","scope"])if(item[attr])node.setAttribute(attr,item[attr]);
       for(const child of item.children)node.append(build(child));
       return node;
     }
@@ -136,6 +186,7 @@ function renderPassage(root,model,paged) {
     }
     highlight();
   }
+  paintReaderNotes();
 }
 function makePassageRange(runs,from,to){
   const a=passageRun(runs,from),b=passageRun(runs,to);

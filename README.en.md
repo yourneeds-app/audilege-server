@@ -1,4 +1,8 @@
-# Audilege Server 0.4.34
+# Audilege Server 0.4.35
+
+Select text in the web reader to look up a word, highlight a passage or add a note. The included German and bilingual German/English dictionaries work without external queries. Reader tools let you edit and export notes. Signing in to the same profile shares text annotations with Android 0.4.55 or later.
+
+Listening history keeps positions from jumps and sleep timers in the current browser. Playback speed is saved per book or podcast show. Podcasts can skip a show's intro and display publisher-supplied chapters and searchable transcripts, with seeking when timestamps are available.
 
 On update, books marked as finished in previous Audiobookshelf imports are matched to your library for the corresponding profile. Open **Statistics → Imported completions** to review unresolved books, choose an edition or change an existing match.
 

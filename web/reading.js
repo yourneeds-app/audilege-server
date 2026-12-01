@@ -64,8 +64,9 @@ function syncMode(offset) {
   $("chapterWrap").hidden=listen;$("hideDock").hidden=readerMode!=="along";
   const singleEpisode=current.category==="podcast"&&publication.sections.length===1;
   $("chapterList").hidden=!listen||singleEpisode;
+  showPodcastGuide(listen && current.podcast?.guide ? current.id : null);
   $("listenChapter").hidden=$("chapterNumber").hidden=listen&&singleEpisode;
-  resetDock();updateTransport();
+  resetDock();updateTransport();systemTransport();
   if(listen)renderChapters();
   if(readerMode!=="along")$("modeWrap").hidden=true;else {
     renderText();
@@ -201,7 +202,11 @@ function seekChapter(seconds){
   dirty=true;updateTransport();queueProgress();
 }
 $("skipBack").onclick=()=>skipAudio(-15);$("skipForward").onclick=()=>skipAudio(15);
-$("audioSpeed").onchange=()=>{media.defaultPlaybackRate=media.playbackRate=Number($("audioSpeed").value);updateTransport();};
+$("audioSpeed").onchange=()=>{
+  const rate=Number($("audioSpeed").value);
+  if(publication)setListeningOption("rate",rate);
+  media.defaultPlaybackRate=media.playbackRate=rate;updateTransport();
+};
 media.addEventListener("ratechange",updateTransport);
 
 function clock(seconds){

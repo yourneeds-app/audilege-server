@@ -1,0 +1,21 @@
+Audilege offline dictionaries
+
+Headwords, senses and inflected forms are derived from the German and English
+Wiktionary projects and their contributors. The dictionary data in de-de.ald,
+de-en.ald and en-de.ald are distributed under Creative Commons
+Attribution-ShareAlike 4.0 International.
+
+Original articles and their contributor histories:
+https://de.wiktionary.org/
+https://en.wiktionary.org/
+
+Extraction: Wiktextract / Kaikki.org (https://kaikki.org/)
+Yomitan conversion: wty contributors
+https://github.com/yomidevs/wiktionary-to-yomitan
+Source dictionaries: https://huggingface.co/datasets/daxida/wty-release
+License: https://creativecommons.org/licenses/by-sa/4.0/
+
+Audilege extracts definition text and links from inflected forms to headwords.
+It omits examples, etymologies, tags and markup, and builds compressed blocks
+for offline lookup. These changes by Audilege are provided under CC BY-SA 4.0.
+The converter is available as tools/build_dictionary.py in the server source.
