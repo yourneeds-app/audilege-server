@@ -11,7 +11,9 @@ function epubLink(path, raw) {
   try {
     const url=new URL(raw,new URL(path.split("/").map(encodeURIComponent).join("/"),"https://epub.invalid/"));
     if(url.origin!=="https://epub.invalid")return null;
-    return {path:decodeURIComponent(url.pathname.slice(1)),id:decodeURIComponent(url.hash.slice(1))};
+    const member=decodeURIComponent(url.pathname.slice(1));
+    if(member.includes("\\")||member.split("/").some(part=>!part||part==="."||part===".."))return null;
+    return {path:member,id:decodeURIComponent(url.hash.slice(1))};
   } catch { return null; }
 }
 function chapterModel(xml, path) {
