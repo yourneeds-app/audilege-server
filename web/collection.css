@@ -114,7 +114,8 @@ main.page:has(#miniPlayer:not([hidden])) {padding-bottom:5.5rem}
 .homeFeature .homeCTA{margin-top:.65rem;justify-self:start;padding:.48rem .95rem;border-radius:2rem;background:#edf2e9;color:#1c302c;font-weight:650}
 .homeFeature .art{justify-self:center;display:block;width:100%;max-width:9rem;aspect-ratio:2/3;height:auto;object-fit:cover;border-radius:.35rem;box-shadow:0 .65rem 1.5rem #0004}
 .homeFeature .art.audioArt,.homeSmall .art.audioArt{aspect-ratio:1}
-.homeStarted{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.homeStarted{display:grid;grid-auto-flow:column;grid-auto-columns:min(78%,17rem);overflow-x:auto;gap:.65rem;scroll-snap-type:x proximity;padding:.2rem 0 .45rem}
+.homeStarted .homeSmall{min-width:0;scroll-snap-align:start}
 .homeSmall{display:flex;align-items:center;gap:.75rem;text-align:left;background:var(--aside);border:0;padding:.65rem}
 .homeSmall .art{width:2.5rem;height:auto;aspect-ratio:2/3;object-fit:cover;border-radius:.25rem;flex:none}
 .homeColumns{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.5rem}
@@ -178,3 +179,10 @@ main.page:has(#miniPlayer:not([hidden])) {padding-bottom:5.5rem}
 
 html[data-artwork=off] :is(.homeFeature,#player){--cover-base:#354650!important;--cover-glow:#43515c!important}
 html[data-artwork=off] #reader[data-mode=listen] .player{background:var(--page)}
+
+#queueRows.queueGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(12rem,100%),1fr));gap:1rem}
+.queueGrid .upNextRow{align-content:start;align-items:start}
+.queueGrid .upNextRow>button:first-child{display:grid;flex-basis:100%;gap:.45rem;padding:0}
+.queueGrid .upNextRow .art{width:100%;max-width:12rem}
+.queueGrid .upNextRow>button:not(:first-child){font-size:.85rem;padding:.3rem .5rem}
+.homeQueueTitle .art{width:2.6rem;flex:none;margin:0;font-size:.55rem}

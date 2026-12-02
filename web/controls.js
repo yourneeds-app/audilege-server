@@ -128,7 +128,17 @@ async function queuePage(change){
   await leaveReader();
   if(request!==queueRequest)return;
   show("queueView");
-  const box=$("queueRows");box.setAttribute("aria-busy","true");
+  const box=$("queueRows"),toggle=$("queueLayout");
+  function queueLayout(grid){
+    box.classList.toggle("queueGrid",grid);
+    toggle.textContent=tr(grid?"Listenansicht":"Coveransicht");
+  }
+  queueLayout(localStorage.getItem("queue-layout")==="grid");
+  toggle.onclick=()=>{
+    const grid=!box.classList.contains("queueGrid");
+    localStorage.setItem("queue-layout",grid?"grid":"list");queueLayout(grid);
+  };
+  box.setAttribute("aria-busy","true");
   try{
     const state=await players(change);
     if(request!==queueRequest||$("queueView").hidden)return;

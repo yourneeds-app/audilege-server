@@ -147,7 +147,7 @@ function globalResults(box,term){
 }
 function renderStart(box){
   const recent=books.filter(unfinishedActivity)
-    .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,3);
+    .sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,13);
   const labels={read:[tr("Zuletzt gelesen"),tr("Weiterlesen")],listen:[tr("Zuletzt gehört"),tr("Weiterhören")],along:[tr("Zuletzt mitgelesen"),tr("Weiter mitlesen")]};
   for(const [index,book] of recent.entries()){
     const mode=book.resumeMode,hero=index===0,card=action("",()=>openReader(book,true),hero?"homeFeature":"homeSmall");
@@ -174,12 +174,14 @@ function renderStart(box){
   }
   const excluded=new Set(recent.map(b=>b.id));
   const picks=el("div",null,"homeColumns");
-  const waiting=queuePreview.filter(i=>!excluded.has(i.id)).slice(0,3);
+  const waiting=queuePreview.filter(i=>i.id!==recent[0]?.id).slice(0,3);
   if(waiting.length){
     const queue=el("section");sectionHead(queue,tr("Als Nächstes"),()=>queuePage());
     for(const i of waiting){
       const book=books.find(b=>b.id===i.id);
-      queue.append(action(i.title,()=>book?openReader(book,true):queuePage(),"homeQueueTitle"));
+      const link=action(i.title,()=>book?openReader(book,true):queuePage(),"homeQueueTitle");
+      if(book)link.prepend(cover(book));
+      queue.append(link);
       excluded.add(i.id);
     }
     picks.append(queue);

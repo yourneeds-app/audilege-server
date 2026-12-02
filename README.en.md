@@ -1,4 +1,6 @@
-# Audilege Server 0.4.36
+# Audilege Server 0.4.37
+
+Swipe through up to twelve more titles in progress on Home. Up Next remembers your preferred view and shows covers in both the list and the grid.
 
 Home resumes books, audiobooks, podcasts and read-alongs in the last used mode. It shows your queue, ongoing series and new podcast episodes. Up Next is a separate page that also accepts ebooks. Your profile shares the order between Android and the web. Audio playback stops when the next item is an ebook. The featured title and listening player use the artwork colors of the current edition.
 

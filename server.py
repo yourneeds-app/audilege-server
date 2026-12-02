@@ -55,7 +55,7 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
             WHERE b.merged_into IS NULL AND p.owner=? AND json_extract(p.data,'$.percentage')>0
             AND json_extract(p.data,'$.percentage')<100 AND NOT EXISTS
             (SELECT 1 FROM player_items i WHERE i.owner=p.owner AND i.book=b.id AND i.kind='played')
-            ORDER BY json_extract(p.data,'$.updatedAt') DESC LIMIT 3))"""
+            ORDER BY json_extract(p.data,'$.updatedAt') DESC LIMIT 13))"""
         args.extend([owner,owner])
     if subscribed_podcasts:
         where+=" AND b.category='podcast' AND pf.id IS NOT NULL"

@@ -1,4 +1,6 @@
-# Audilege Server 0.4.36
+# Audilege Server 0.4.37
+
+Unter „Auch angefangen“ kannst du durch bis zu zwölf weitere Titel wischen. „Als Nächstes“ zeigt dieselbe Warteschlange als Liste mit kleinen Covern oder als Coverraster und merkt sich die gewählte Ansicht.
 
 Die Startseite setzt Bücher, Hörbücher, Podcasts und Audilege-Fassungen im zuletzt verwendeten Modus fort. Sie zeigt die persönliche Warteschlange, begonnene Reihen und neue Podcastfolgen. Die Seite „Als Nächstes“ unterstützt auch E-Books. Die Reihenfolge gilt für dasselbe Profil in App und Web. Beim nächsten E-Book endet die automatische Audiowiedergabe. Startkarte und Hörplayer greifen die Farben der jeweiligen Ausgabe auf.
 
