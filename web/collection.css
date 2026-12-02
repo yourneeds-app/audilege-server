@@ -108,11 +108,11 @@ main.page:has(#miniPlayer:not([hidden])) {padding-bottom:5.5rem}
     linear-gradient(108deg,color-mix(in srgb,var(--cover-base) 40%,#101d21),color-mix(in srgb,var(--cover-base) 50%,#263535))}
 .homeInfo{display:grid;gap:.25rem;min-width:0;overflow-wrap:anywhere}
 .homeFeature .homeInfo strong{font:500 clamp(1.7rem,4vw,3.2rem)/1.07 Georgia,serif;letter-spacing:-.04em;color:inherit}
-.homeFeature small,.homeFeature .homeInfo>span{color:inherit}
+.homeFeature small,.homeFeature .homeInfo>span:where(:not(.homeCTA)){color:inherit}
 .homeFeature progress{width:min(100%,17rem);height:.35rem;appearance:none;border:0;border-radius:1rem;overflow:hidden;margin:.65rem 0 .15rem;background:#ffffff4a}
 .homeFeature progress::-webkit-progress-bar{background:#ffffff4a}.homeFeature progress::-webkit-progress-value{background:#e3efdc}.homeFeature progress::-moz-progress-bar{background:#e3efdc}
 .homeFeature .homeCTA{margin-top:.65rem;justify-self:start;padding:.48rem .95rem;border-radius:2rem;background:#edf2e9;color:#1c302c;font-weight:650}
-.homeFeature .art{justify-self:center;display:block;width:100%;max-width:9rem;aspect-ratio:2/3;height:auto;object-fit:cover;border-radius:.35rem;box-shadow:0 .65rem 1.5rem #0004}
+.homeFeature .art{justify-self:center;display:block;width:100%;max-width:12rem;aspect-ratio:2/3;height:auto;object-fit:cover;border-radius:.35rem;box-shadow:0 .65rem 1.5rem #0004}
 .homeFeature .art.audioArt,.homeSmall .art.audioArt{aspect-ratio:1}
 .homeStarted{display:grid;grid-auto-flow:column;grid-auto-columns:min(78%,17rem);overflow-x:auto;gap:.65rem;scroll-snap-type:x proximity;padding:.2rem 0 .45rem}
 .homeStarted .homeSmall{min-width:0;scroll-snap-align:start}
