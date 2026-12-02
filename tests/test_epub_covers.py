@@ -43,6 +43,22 @@ class EpubCoverTest(unittest.TestCase):
                     fixture(source,images,wrapper=page,guide=guide)
                     self.assertEqual(index_epub(source,root/str(i))["cover"],expected)
 
+    def test_unmarked_opening_cover_and_small_publisher_logo(self):
+        import struct
+        from io import BytesIO
+        from xml.etree import ElementTree as ET
+        from books import epub_cover
+        package=ET.fromstring('<package><manifest><item id="first" href="text/start.xhtml"/></manifest>'
+                              '<spine><itemref idref="first"/></spine></package>')
+        for width,height,expected in [(709,1128,"images/02.png"),(80,80,None),(900,400,None)]:
+            data=BytesIO()
+            with ZipFile(data,"w") as archive:
+                archive.writestr("text/start.xhtml",'<html><body><p><a id="p1"/><img src="../images/02.png"/></p>'
+                                 '<p>Testbuch</p><p><img src="../images/logo.png"/></p></body></html>')
+                archive.writestr("images/02.png",b"\x89PNG\r\n\x1a\n"+struct.pack(">I",13)+b"IHDR"+struct.pack(">II",width,height))
+            with ZipFile(data) as archive:
+                self.assertEqual(epub_cover(archive,"content.opf",package),expected)
+
     def test_update_repairs_linked_edition_after_mount_returns_without_reindexing(self):
         with TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()
@@ -54,7 +70,7 @@ class EpubCoverTest(unittest.TestCase):
                 book=lib.import_tracks([(source,source.name)],{"category":"ebook"},link_root=root)
             with lib.db() as db:
                 # This setting did not exist before cover discovery was introduced.
-                db.execute("DELETE FROM server_settings WHERE key='epub_cover_discovery_v1'")
+                db.execute("DELETE FROM server_settings WHERE key='epub_cover_discovery_v2'")
                 edition,folder=lib.edition(db,book)
                 prior_revision=revision(db)
             cached=resource(folder,"Book/pics/cover.png")

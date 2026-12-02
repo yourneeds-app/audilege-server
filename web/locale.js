@@ -124,6 +124,7 @@ Object.assign(strings, {
   "Ab 30 Sekunden Pause":"After a pause of 30 seconds",
   "Die Wiedergabeeinstellungen konnten nicht gespeichert werden.":"Could not save your listening preferences."
 });
+Object.assign(strings,{"Noch {time}":"{time} left","Coverfarben":"Cover colors","Neue Podcastfolgen":"New podcast episodes","Nach oben":"Move up","Nach unten":"Move down","Ans Ende":"Move to end"});
 function tr(text){return uiLanguage==="en"&&Object.hasOwn(strings,text)?strings[text]:text;}
 Object.assign(strings,{"Kapitel noch {time}":"Chapter left {time}","Buch noch {time}":"Book left {time}","Sprung rückgängig":"Undo jump"});
 Object.assign(strings,{"Läuft seit {time}":"Running for {time}","Aktuelle Phase seit {time}":"Current stage for {time}"});

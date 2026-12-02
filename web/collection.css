@@ -165,3 +165,16 @@ main.page:has(#miniPlayer:not([hidden])) {padding-bottom:5.5rem}
 .episodeGuideRows { display: grid; gap: .15rem; max-height: 45vh; overflow-y: auto; }
 .episodeGuideRows button { text-align: start; white-space: normal; }
 .episodeGuideRows p { margin-block: .35rem; }
+
+.homeFeature{background:radial-gradient(ellipse at 87% 45%,color-mix(in srgb,var(--cover-glow,var(--cover-base)) 68%,#242438),transparent 62%),linear-gradient(108deg,color-mix(in srgb,var(--cover-base) 32%,#0a1119),color-mix(in srgb,var(--cover-base) 70%,#1b2431))}
+#reader[data-mode=listen] .player{padding:clamp(.8rem,2vw,2rem);border-radius:1rem;background:linear-gradient(115deg,color-mix(in srgb,var(--cover-base,var(--page)) 28%,var(--page)),var(--page) 75%)}
+#reader[data-mode=listen] .playerArt{background:radial-gradient(at center,color-mix(in srgb,var(--cover-glow,var(--tint)) 54%,var(--page)),transparent 75%)}
+.homeQueueTitle,.upNextRow>button:first-child{display:flex;align-items:center;text-align:start;gap:.8rem}
+.homeQueueTitle{width:100%;margin-bottom:.35rem}
+.upNextRow{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:.7rem 0}
+.upNextRow>button:first-child{flex:1 1 17rem;border:0;background:transparent;font-weight:650}
+.upNextRow .art{width:2.6rem;flex:none;margin:0;font-size:.55rem}
+#queueRows[aria-busy=true]{pointer-events:none;opacity:.7}
+
+html[data-artwork=off] :is(.homeFeature,#player){--cover-base:#354650!important;--cover-glow:#43515c!important}
+html[data-artwork=off] #reader[data-mode=listen] .player{background:var(--page)}

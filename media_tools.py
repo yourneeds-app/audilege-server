@@ -92,3 +92,22 @@ def audio_metadata(info):
             "tags":tags.get("genre"),"description":tags.get("description") or tags.get("comment"),
             "isbn":tags.get("isbn"),"asin":tags.get("asin") or tags.get("audible_asin")}
     return {k:v[:2000] for k,v in fields.items() if v}
+
+
+def front_image_size(stream):
+    """Read PNG or JPEG dimensions without decoding pixels or requiring Pillow."""
+    data=stream.read(65536)
+    if data.startswith(b"\x89PNG\r\n\x1a\n") and data[12:16]==b"IHDR":
+        return int.from_bytes(data[16:20],"big"),int.from_bytes(data[20:24],"big")
+    if data.startswith(b"\xff\xd8"):
+        pos=2
+        while pos+9<=len(data) and data[pos]==255:
+            pos+=1
+            if data[pos]==255:continue
+            marker=data[pos]
+            size=int.from_bytes(data[pos+1:pos+3],"big")
+            if marker in (192,193,194,195):
+                return int.from_bytes(data[pos+6:pos+8],"big"),int.from_bytes(data[pos+4:pos+6],"big")
+            if size<2 or marker in (217,218):break
+            pos+=1+size
+    return 0,0

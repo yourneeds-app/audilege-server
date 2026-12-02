@@ -124,6 +124,8 @@ def save_progress(db, owner, entry):
         row["resumeMode"]=mode if mode in ("read","listen","along") else ("read" if kind=="text" else None)
         row[kind]["updatedAt"] = stamp
         if kind == "narration":
+            remaining=entry.get("narration",{}).get("remainingSeconds")
+            row[kind]["remainingSeconds"]=number(remaining,10**8) if remaining is not None else None
             row[kind]["percentage"] = percent
         db.execute("INSERT OR REPLACE INTO progress VALUES(?,?,?)",(owner,file,json.dumps(row)))
         status = "saved"
@@ -306,11 +308,11 @@ class Library:
             if "author" not in [r[1] for r in db.execute("PRAGMA table_info(abs_progress)")]:
                 db.execute("ALTER TABLE abs_progress ADD COLUMN author TEXT")
             abs_completion.install(db)
-            if not maintenance.get_setting(db,"epub_cover_discovery_v1",False):
+            if not maintenance.get_setting(db,"epub_cover_discovery_v2",False):
                 db.execute("""INSERT OR IGNORE INTO epub_cover_checks(edition)
                               SELECT e.id FROM editions e JOIN books b ON b.edition=e.id
                               WHERE e.cover IS NULL AND b.category IN ('ebook','audilege')""")
-                maintenance.setting(db,"epub_cover_discovery_v1",True)
+                maintenance.setting(db,"epub_cover_discovery_v2",True)
             if not maintenance.get_setting(db,"companion_cover_roles",False):
                 for row in db.execute("""SELECT j.book,j.companion FROM jobs j JOIN books b ON b.id=j.companion
                                          WHERE j.state='done' AND b.merged_into=j.book ORDER BY j.id DESC"""):

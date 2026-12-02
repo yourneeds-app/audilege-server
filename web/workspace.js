@@ -29,6 +29,39 @@ function cover(book,variant="",fullSize=false) {
   const url=listeningArtworkUrl(book,role,fullSize);
   return url?coverImage(url,classes,fallback):fallback();
 }
+let persistedPalettes=[];
+try{persistedPalettes=JSON.parse(localStorage.getItem("audilege-art-palettes")||"[]");}catch{}
+const artworkPalettes=new Map(Array.isArray(persistedPalettes)?persistedPalettes.filter(v=>Array.isArray(v)&&v.length===2&&Array.isArray(v[1])).slice(-96):[]);
+function applyArtworkColors(container,image){
+  container.style.removeProperty("--cover-base");container.style.removeProperty("--cover-glow");
+  if(image?.tagName!=="IMG")return;
+  const url=image.src;
+  function paint(colors){
+    container.style.setProperty("--cover-base",colors[0]);container.style.setProperty("--cover-glow",colors[1]);
+  }
+  if(artworkPalettes.has(url)){paint(artworkPalettes.get(url));return;}
+  function sample(){
+    if(!container.contains(image)||!image.naturalWidth)return;
+    const canvas=document.createElement("canvas");canvas.width=canvas.height=16;
+    const ctx=canvas.getContext("2d");if(!ctx)return;
+    ctx.drawImage(image,0,0,16,16);
+    const pixels=ctx.getImageData(0,0,16,16).data,bins=new Map();
+    for(let i=0;i<pixels.length;i+=4){
+      if(pixels[i+3]<160)continue;
+      const rgb=Array.from(pixels.slice(i,i+3)),hi=Math.max(...rgb),lo=Math.min(...rgb);
+      if(hi<34||lo>228)continue;
+      const key=rgb.map(v=>v>>6).join(""),bin=bins.get(key)||{sum:[0,0,0],count:0,weight:0};
+      rgb.forEach((v,k)=>bin.sum[k]+=v);bin.count++;bin.weight+=20+hi-lo;bins.set(key,bin);
+    }
+    const best=[...bins.values()].sort((a,b)=>b.weight-a.weight);
+    if(!best.length)return;
+    const colors=[best[0],best[1]||best[0]].map(b=>"rgb("+b.sum.map(v=>Math.round(v/b.count)).join(",")+")");
+    if(artworkPalettes.size>=96)artworkPalettes.delete(artworkPalettes.keys().next().value);
+    artworkPalettes.set(url,colors);paint(colors);
+    try{localStorage.setItem("audilege-art-palettes",JSON.stringify([...artworkPalettes]));}catch{}
+  }
+  if(image.complete)sample();else image.addEventListener("load",sample,{once:true});
+}
 function renderResume(visible) {
   const box=$("resume");box.replaceChildren();
   const titles=books.filter(b=>b.category!=="podcast");

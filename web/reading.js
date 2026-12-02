@@ -4,7 +4,7 @@ let readStart=0,readKind="",dockTimer=0,adjustingSeek=false;
 const modeLabels={read:tr("Lesen"),listen:tr("Hören"),along:tr("Mitlesen")};
 function isPaged(){return readerMode==="read";}
 function configureBook(book=detailBook){
-  enqueueButton.hidden=book.category==="ebook";
+  enqueueButton.hidden=false;
   playedButton.disabled=!book.played&&book.readingProgress>=100;
   playedButton.textContent=tr(book.played?"Abschlussmarkierung aufheben":
     playedButton.disabled?"Abgeschlossen":"Als abgeschlossen markieren");
@@ -20,7 +20,7 @@ function configureBook(book=detailBook){
   $("reader").querySelector(".more").open=false;$("metaOpen").hidden=!account?.is_admin;
   $("mediumKind").textContent={ebook:"E-Book",audilege:"Audilege",audio:tr("Hörbuch"),podcast:"Podcast"}[book.category];
   $("detailArt").replaceChildren(cover(book,preferred==="listen"?"audio":"",true));
-  $("listenArt").replaceChildren(...(book.category==="ebook"?[]:[cover(book,"audio",true)]));showBookInfo();
+  $("listenArt").replaceChildren(...(book.category==="ebook"?[]:[cover(book,"audio",true)]));applyArtworkColors($("player"),$("listenArt").firstElementChild);showBookInfo();
   $("audioTitle").textContent=book.title;
   const narrator=creditedNarrator(book);
   $("audioCredit").textContent=narrator?tr("Gelesen von")+" "+narrator:creditedAuthors(book).join(", ");

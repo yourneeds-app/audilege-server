@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const categories = {audilege:"Audilege",ebook:"E-Books",audio:tr("Hörbücher"),podcast:"Podcasts"};
 const media = $("audio");
-let books=[], subscriptions=[], category="", current=null, detailBook=null, publication=null, position=null, chapter=0, cues=[], cueIndex=-1;
+let books=[], subscriptions=[], queuePreview=[], category="", current=null, detailBook=null, publication=null, position=null, chapter=0, cues=[], cueIndex=-1;
 let convertBook=null, absData=null, timer=null, saveQueue=Promise.resolve(), activeSpans=[];
 let loadedAudio="",loadedChapter=-1, loading=false, generation=0, dirty=false, pendingSeek=null, segmentStart=null;
 let anchorNodes=new Map(),sentenceNodes=new Map(),frame=0;
@@ -22,13 +22,13 @@ async function api(path,method="GET",data){
   if(!r.ok)throw new Error(tr(v.error)||tr("Anfrage fehlgeschlagen."));
   return v;
 }
-function show(id, remember=true){for(const k of ["shelf","reader","statistics","users","profileView","settingsView"])$(k).hidden=k!==id;
+function show(id, remember=true){for(const k of ["shelf","reader","statistics","users","profileView","settingsView","queueView"])$(k).hidden=k!==id;
   updateSearchVisibility();
   if(!$("backdrop").hidden){
     setDrawer(false);
     $("mainPage").focus({preventScroll:true});
   }
-  for(const [k,v] of [["libraryNav",id==="shelf"||id==="reader"],["statsNav",id==="statistics"],["usersNav",id==="users"]]){
+  for(const [k,v] of [["libraryNav",id==="shelf"||id==="reader"],["upNextNav",id==="queueView"],["statsNav",id==="statistics"],["usersNav",id==="users"]]){
     if(v)$(k).setAttribute("aria-current","page");else $(k).removeAttribute("aria-current");
   }
   message("");updateMiniPlayer();
@@ -41,10 +41,10 @@ async function refresh(initial=false,background=false){
   const preview=initial&&shelfPage==="start";
   const result=await api("web/library"+(preview?"?view=start":""));
   if(sequence!==refreshSequence)return;
-  books=result.books;subscriptions=result.subscriptions;shelfRevision=JSON.stringify(result.revision);
+  books=result.books;subscriptions=result.subscriptions;queuePreview=result.queuePreview||[];shelfRevision=JSON.stringify(result.revision);
   account=result.account;sources=result.sources||{};$("accountName").textContent=account.name;$("usersNav").hidden=!account.is_admin;
   libraryLinks=result.links||[];$("versionNav").textContent="Audilege Server "+result.version;
-  const shelfData=JSON.stringify([books,subscriptions,libraryLinks]);
+  const shelfData=JSON.stringify([books,subscriptions,libraryLinks,queuePreview]);
   if(!background||lastShelfData!==shelfData){renderShelf();updateMiniPlayer();}
   lastShelfData=shelfData;
   const jobs=$("jobs");jobs.replaceChildren();
@@ -408,7 +408,7 @@ function queueProgress(completed=false){
   const entry={fileId,kind:c?"narration":"text",resumeMode:readerMode,percentage:100*(chapter+(c?elapsed/Math.max(.001,partDuration(sec)):0))/publication.sections.length};
   if(c){
     const seconds=globalOffset(chapter)+elapsed;
-    entry.narration={seconds,fragment:c.anchor,sectionIndex:chapter};
+    entry.narration={seconds,remainingSeconds:Math.max(0,globalOffset(publication.sections.length)-seconds),fragment:c.anchor,sectionIndex:chapter};
     entry.percentage=Math.min(100,seconds*100/Math.max(.001,globalOffset(publication.sections.length)));
   }
   else {
@@ -684,8 +684,9 @@ function rememberRoute(view,book=null,mode=null,replace=false){
   const route={view,book,mode,shelf:shelfRoute()};
   if(JSON.stringify(history.state?.audilege)===JSON.stringify(route))return;
   const depth=history.state?.audilegeDepth||0;
-  if(replace||!history.state?.audilege)history.replaceState({audilege:route,audilegeDepth:depth},"");
-  else history.pushState({audilege:route,audilegeDepth:depth+1},"");
+  const url=new URL(location.href);if(view==="queueView")url.hash="up-next";else if(url.hash==="#up-next")url.hash="";
+  if(replace||!history.state?.audilege)history.replaceState({audilege:route,audilegeDepth:depth},"",url);
+  else history.pushState({audilege:route,audilegeDepth:depth+1},"",url);
 }
 async function restoreRoute(route){
   if(!route)return;
@@ -702,6 +703,7 @@ async function restoreRoute(route){
         if(book){await openReader(book,Boolean(route.mode),route.mode);break;}
         await home();break;
       }
+      case "queueView":await queuePage();break;
       case "statistics":await statistics();break;
       case "users":if(account.is_admin)await listUsers();else await home();break;
       case "settingsView":await leaveReader();show("settingsView");break;
@@ -712,7 +714,7 @@ async function restoreRoute(route){
 }
 window.addEventListener("popstate",event=>{if(account)restoreRoute(event.state?.audilege).catch(hint);});
 async function enter(){
-  const route=history.state?.audilege;
+  const route=location.hash==="#up-next"?{view:"queueView"}:history.state?.audilege;
   await refresh(!route||(route.view==="shelf"&&route.shelf?.shelfPage==="start"));
   $("loginView").hidden=true;$("shell").hidden=false;
   if(route)await restoreRoute(route);else rememberRoute("shelf");

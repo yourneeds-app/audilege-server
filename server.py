@@ -47,12 +47,16 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
     if start:
         where=""" AND b.id IN (SELECT id FROM (SELECT id,row_number() OVER
             (PARTITION BY category ORDER BY id DESC) n FROM books WHERE merged_into IS NULL AND category<>'podcast') WHERE n<=6
+            UNION SELECT id FROM (SELECT i.book AS id,row_number() OVER (PARTITION BY f.id ORDER BY i.published DESC,i.book DESC) n
+                FROM podcast_items i JOIN podcast_feeds f ON f.url=i.feed JOIN books pb ON pb.id=i.book
+                WHERE pb.merged_into IS NULL) WHERE n<=2
+            UNION SELECT book FROM player_items WHERE owner=? AND kind='queue'
             UNION SELECT id FROM (SELECT b.id FROM books b JOIN progress p ON b.edition=p.edition
             WHERE b.merged_into IS NULL AND p.owner=? AND json_extract(p.data,'$.percentage')>0
             AND json_extract(p.data,'$.percentage')<100 AND NOT EXISTS
             (SELECT 1 FROM player_items i WHERE i.owner=p.owner AND i.book=b.id AND i.kind='played')
             ORDER BY json_extract(p.data,'$.updatedAt') DESC LIMIT 3))"""
-        args.append(owner)
+        args.extend([owner,owner])
     if subscribed_podcasts:
         where+=" AND b.category='podcast' AND pf.id IS NOT NULL"
     storage_column = """(SELECT coalesce(s.display_source,s.source) FROM scanned_media s WHERE s.book=b.id
@@ -89,6 +93,7 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
             "readStatus":"finished" if b["played"] or pct>=100 else "reading" if pct else "unread",
             "addedAt":b["added_at"],"updatedAt":prog.get("updatedAt") or "", "cover":bool(b["cover"] or b["custom_cover"]),
             "coverRevision":f'{b["edition"]}-{b["cover_revision"]}',
+            "remainingSeconds":voice.get("remainingSeconds") if resume_mode=="listen" else None,
             "resumeMode":resume_mode,"resumeChapter":chapter+(0 if latest_text else 1) if type(chapter) is int else None,
             "files":[{"id":b["edition"],"role":"primary","format":"epub","filename":"book.epub","mediaOverlay":{"available":narrated}}]})
         if show_editions and b["storage_source"] and b["category"] in ("ebook","audio"):
@@ -663,6 +668,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.output(maintenance.devices(db,owner,self.body()["device"] if method=="POST" else None))
             if path=="/web/player" and method in ("GET","POST"):
                 result=maintenance.player(db,owner,self.body() if method=="POST" else None)
+                if param("media")!="all":
+                    result["items"]=[i for i in result["items"] if i["kind"]!="queue" or i["category"]!="ebook"]
                 db.commit();return self.output(result)
             if path=="/web/profile/email" and method=="POST":
                 cfg=maintenance.smtp_config(db)
@@ -689,7 +696,8 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("BEGIN")
                 jobs=[dict(r) for r in db.execute("SELECT j.id,j.book,b.title,j.state,j.note,j.started_at,j.phase_at,j.phase_progress FROM jobs j JOIN books b ON j.book=b.id WHERE owner=? ORDER BY j.id DESC LIMIT 12",(owner,))]
                 account=db.execute("SELECT name,is_admin FROM users WHERE id=?",(owner,)).fetchone()
-                return self.output({"books":catalog(db,owner,start=param("view")=="start",storage_roots=self.catalog_roots(),show_editions=True),"subscriptions":podcast_subscriptions(db),"jobs":jobs,"account":dict(account),"sources":SOURCES,"revision":revision(db),"version":maintenance.VERSION,
+                return self.output({"books":catalog(db,owner,start=param("view")=="start",storage_roots=self.catalog_roots(),show_editions=True),"queuePreview":[dict(r) for r in db.execute("""SELECT b.id,b.title FROM player_items i JOIN books b ON b.id=i.book
+                    WHERE i.owner=? AND i.kind='queue' AND b.merged_into IS NULL ORDER BY CAST(i.value AS INTEGER),b.id LIMIT 4""",(owner,))],"subscriptions":podcast_subscriptions(db),"jobs":jobs,"account":dict(account),"sources":SOURCES,"revision":revision(db),"version":maintenance.VERSION,
                     "links":[dict(r) for r in db.execute("SELECT * FROM library_links")]})
             if path=="/web/uploads" and method=="POST":
                 name=str(param("name",""))[:200]

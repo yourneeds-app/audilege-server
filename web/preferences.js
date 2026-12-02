@@ -106,6 +106,7 @@ function languageField(){
   select.value=uiLanguage;select.onchange=async()=>{if(publication)await queueProgress();localStorage.setItem("audilege-ui-language",select.value);location.reload();};
   field.append(select);return field;
 }
+preference(appearance,"artwork",tr("Coverfarben"),[["on",tr("An")],["off",tr("Aus")]],"on",v=>document.documentElement.dataset.artwork=v);
 appearance.append(languageField());$("loginForm").after(languageField());
 const cssVar=(key,value)=>document.documentElement.style.setProperty(key,value);
 preference(appearance,"theme",tr("Farbschema"),[["auto","System"],["light",tr("Hell")],["dark",tr("Dunkel")]],"auto",v=>document.documentElement.dataset.theme=v);

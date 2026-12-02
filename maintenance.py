@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request,urlopen
 from zipfile import ZipFile
 
-VERSION="0.4.35"
+VERSION="0.4.36"
 REPO="https://github.com/yourneeds-app/audilege-server"
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS player_items(owner INTEGER,book INTEGER,kind TEXT,value TEXT,PRIMARY KEY(owner,book,kind));
@@ -338,14 +338,26 @@ def player(db,owner,d=None):
             else:
                 value="1"
                 if kind=="queue":
-                    if row["category"] not in ("audio","audilege","podcast"):
-                        raise ValueError("Für die Warteschlange ist eine Hörfassung nötig.")
                     value=str(db.execute("SELECT coalesce(max(CAST(value AS INTEGER)),0)+1 FROM player_items WHERE owner=? AND kind='queue'",(owner,)).fetchone()[0])
                 db.execute("INSERT OR IGNORE INTO player_items VALUES(?,?,?,?)",(owner,book,kind,value))
+        elif kind in ("up","down","last","before","after"):
+            ordered=[r[0] for r in db.execute("""SELECT i.book FROM player_items i JOIN books b ON b.id=i.book
+                WHERE owner=? AND kind='queue' AND b.merged_into IS NULL ORDER BY CAST(value AS INTEGER),i.book""",(owner,))]
+            if book in ordered:
+                index=ordered.index(book)
+                ordered.pop(index)
+                if kind in ("before","after"):
+                    relative=int(d["relative"])
+                    index=ordered.index(relative)+(kind=="after") if relative in ordered else index
+                elif kind=="last":index=len(ordered)
+                else:index=max(0,index+(1 if kind=="down" else -1))
+                ordered.insert(index,book)
+                db.executemany("UPDATE player_items SET value=? WHERE owner=? AND kind='queue' AND book=?",
+                               [(str(i),owner,b) for i,b in enumerate(ordered)])
         elif kind=="promote":
             db.execute("UPDATE player_items SET value=(SELECT coalesce(min(CAST(value AS INTEGER)),0)-1 FROM player_items WHERE owner=? AND kind='queue') WHERE owner=? AND book=? AND kind='queue'",(owner,owner,book))
         else:raise ValueError("Unbekannte Aktion.")
-    return {"items":[dict(r) for r in db.execute("SELECT i.*,b.title FROM player_items i JOIN books b ON i.book=b.id WHERE owner=? AND b.merged_into IS NULL AND (i.kind<>'queue' OR b.category IN ('audio','audilege','podcast')) ORDER BY CAST(value AS INTEGER),book",(owner,))],
+    return {"items":[dict(r) for r in db.execute("SELECT i.*,b.title,b.category FROM player_items i JOIN books b ON i.book=b.id WHERE owner=? AND b.merged_into IS NULL  ORDER BY CAST(value AS INTEGER),book",(owner,))],
             "marks":[dict(r) for r in db.execute("SELECT * FROM bookmarks WHERE owner=? ORDER BY id DESC",(owner,))]}
 
 def devices(db,owner,remove=None):

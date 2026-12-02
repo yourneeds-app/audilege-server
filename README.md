@@ -1,4 +1,6 @@
-# Audilege Server 0.4.35
+# Audilege Server 0.4.36
+
+Die Startseite setzt Bücher, Hörbücher, Podcasts und Audilege-Fassungen im zuletzt verwendeten Modus fort. Sie zeigt die persönliche Warteschlange, begonnene Reihen und neue Podcastfolgen. Die Seite „Als Nächstes“ unterstützt auch E-Books. Die Reihenfolge gilt für dasselbe Profil in App und Web. Beim nächsten E-Book endet die automatische Audiowiedergabe. Startkarte und Hörplayer greifen die Farben der jeweiligen Ausgabe auf.
 
 Im Reader öffnet eine Textauswahl das Wörterbuch, Markierungen und Notizen. Deutsch, Deutsch–Englisch und Englisch–Deutsch sind im Paket enthalten. Der Server schlägt lokal nach. Im Reader lassen sich Notizen bearbeiten und exportieren. Android ab 0.4.55 kann die Textstellen über dasselbe Profil mit dem Webreader teilen. Bei vorhandenen Zeitmarken lässt sich die markierte Stelle auch hören.
 

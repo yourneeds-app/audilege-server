@@ -50,6 +50,17 @@ class WorkspaceTest(TestCase):
         self.lib.user("zweites-profil","fixture-password")
         other=self.call("/api/v1/auth/login",{"username":"zweites-profil","password":"fixture-password"})["accessToken"]
         self.assertEqual(self.call("/web/player",headers={"Authorization":"Bearer "+other})["items"],[])
+        with self.lib.db() as db:
+            ebook=db.execute("INSERT INTO books(title,author,category) VALUES('Fiktives Buch','Test','ebook')").lastrowid
+        path="/web/player?media=all"
+        queue=lambda change:[r["book"] for r in self.call(path,change)["items"]]
+        self.assertEqual(queue({"book":ebook,"kind":"queue"}),[second,first,ebook])
+        self.assertEqual(queue({"book":ebook,"kind":"up"}),[second,ebook,first])
+        self.assertEqual(queue({"book":second,"kind":"down"}),[ebook,second,first])
+        self.assertEqual(queue({"book":ebook,"kind":"last"}),[second,first,ebook])
+        self.assertEqual(queue({"book":ebook,"kind":"before","relative":first}),[second,ebook,first])
+        self.assertEqual(queue({"book":ebook,"kind":"after","relative":first}),[second,first,ebook])
+        self.assertEqual(self.call(path,headers={"Authorization":"Bearer "+other})["items"],[])
         remaining=self.call("/web/player",{"book":second,"kind":"queue","remove":True})["items"]
         self.assertEqual([row["book"] for row in remaining],[first])
 

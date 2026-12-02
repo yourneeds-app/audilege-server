@@ -109,14 +109,14 @@ function seriesCovers(items,lead){
   }
   return stack;
 }
-function continueSeries(box){
+function continueSeries(box,excluded){
   const rows=[];
   for(const [name,items] of collect("series")){
     const volumes=seriesVolumes(items);
     const current=volumes.find(b=>!b.played&&b.readingProgress>0&&b.readingProgress<100);
     const completed=volumes.findLastIndex(b=>b.played||b.readingProgress>=100);
     const next=current||(completed>=0?volumes[completed+1]:null);
-    if(next)rows.push({name,volumes,next});
+    if(next&&!excluded.has(next.id))rows.push({name,volumes,next});
   }
   if(!rows.length)return;
   const section=el("section",null,"homeSeries");
@@ -155,37 +155,54 @@ function renderStart(box){
     const info=el("span",null,"homeInfo"),percent=Math.round(book.readingProgress)+" %";
     if(hero){
       const [eyeline,cta]=labels[mode]||[tr("Zuletzt geöffnet"),tr("Fortsetzen")];
-      info.append(el("small",eyeline),el("strong",book.title),el("span",creditedAuthors(book).join(", ")));
+      info.append(el("small",eyeline),el("strong",book.title),el("span",book.podcast?.show||creditedAuthors(book).join(", ")));
       const progress=el("progress");progress.max=100;progress.value=book.readingProgress;progress.setAttribute("aria-label",tr("Fortschritt"));
-      const chapter=book.resumeChapter>0?tr("Kapitel {n}").replace("{n}",book.resumeChapter):"";
-      info.append(progress,el("small",[chapter,percent].filter(Boolean).join(" · ")),el("span",cta,"homeCTA"));
+      const chapter=book.category!=="podcast"&&book.resumeChapter>0?tr("Kapitel {n}").replace("{n}",book.resumeChapter):"";
+      info.append(progress,el("small",[chapter,percent,mode==="listen"&&Number.isFinite(book.remainingSeconds)?tr("Noch {time}").replace("{time}",clock(book.remainingSeconds)):""].filter(Boolean).join(" · ")),el("span",cta,"homeCTA"));
       card.append(info,art);box.append(card);
-      if(art.tagName==="IMG")art.addEventListener("load",()=>{
-        const canvas=document.createElement("canvas");canvas.width=canvas.height=8;
-        const ctx=canvas.getContext("2d");if(!ctx)return;
-        ctx.drawImage(art,0,0,8,8);
-        const data=ctx.getImageData(0,0,8,8).data,sums=[0,0,0];let weight=0;
-        for(let i=0;i<data.length;i+=4){
-          const rgb=[data[i],data[i+1],data[i+2]],w=(1+Math.max(...rgb)-Math.min(...rgb))*data[i+3]/255;
-          rgb.forEach((v,k)=>sums[k]+=v*w);weight+=w;
-        }
-        if(weight)card.style.setProperty("--cover-base","rgb("+sums.map(x=>Math.round(x/weight)).join(",")+")");
-      },{once:true});
+      applyArtworkColors(card,art);
+      if(book.category==="audilege"){
+        const modes=el("div",null,"modeTabs");
+        for(const other of ["read","listen","along"].filter(m=>m!==mode))modes.append(action(modeLabels[other],()=>openReader(book,true,other)));
+        box.append(modes);
+      }
       if(recent.length>1){sectionHead(box,tr("Auch angefangen"));box.append(el("div",null,"homeStarted"));}
     }else{
       info.append(el("strong",book.title),el("small",[modeLabels[mode],percent].filter(Boolean).join(" · ")));
       card.append(art,info);box.lastElementChild.append(card);
     }
   }
-  continueSeries(box);
-  const newest=groupEditions(books).filter(b=>b.category!=="podcast").sort((a,b)=>(b.addedAt||"").localeCompare(a.addedAt||"")||b.id-a.id).slice(0,3);
+  const excluded=new Set(recent.map(b=>b.id));
+  const picks=el("div",null,"homeColumns");
+  const waiting=queuePreview.filter(i=>!excluded.has(i.id)).slice(0,3);
+  if(waiting.length){
+    const queue=el("section");sectionHead(queue,tr("Als Nächstes"),()=>queuePage());
+    for(const i of waiting){
+      const book=books.find(b=>b.id===i.id);
+      queue.append(action(i.title,()=>book?openReader(book,true):queuePage(),"homeQueueTitle"));
+      excluded.add(i.id);
+    }
+    picks.append(queue);
+  }
+  continueSeries(picks,excluded);
+  if(picks.children.length)box.append(picks);
+  const newest=groupEditions(books).filter(b=>b.category!=="podcast"&&!excluded.has(b.id)).sort((a,b)=>(b.addedAt||"").localeCompare(a.addedAt||"")||b.id-a.id).slice(0,3);
   const columns=el("div",null,"homeColumns");
   if(newest.length){
     const shelf=el("section");sectionHead(shelf,tr("Neu im Regal"),()=>catalogPage("library"));
     const tiles=el("div",null,"homeBooks");newest.forEach(b=>tiles.append(bookTile(b)));shelf.append(tiles);columns.append(shelf);
   }
-  if(subscriptions.length){
-    const podcasts=el("section",null,"homePodcasts");podcastOverview(podcasts,"");columns.append(podcasts);
+  const feeds=new Set(subscriptions.map(s=>s.key)),seen=new Set();
+  const episodes=books.filter(b=>feeds.has(b.podcast?.key)&&!excluded.has(b.id)&&!b.played&&b.readingProgress<100)
+    .sort((a,b)=>(b.podcast.published||0)-(a.podcast.published||0))
+    .filter(b=>!seen.has(b.podcast.key)&&seen.add(b.podcast.key)).slice(0,3);
+  if(episodes.length){
+    const podcasts=el("section");sectionHead(podcasts,tr("Neue Podcastfolgen"),()=>openPodcastFolder());
+    for(const b of episodes){
+      const row=action("",()=>openReader(b,true,"listen"),"episodeRow"),label=el("span");
+      label.append(el("strong",b.title),el("small",b.podcast.show));row.append(cover(b),label);podcasts.append(row);
+    }
+    columns.prepend(podcasts);
   }
   if(columns.children.length)box.append(columns);
   if(!box.children.length)box.append(el("p",tr("Deine Bibliothek ist leer.")));

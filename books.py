@@ -204,7 +204,30 @@ def epub_cover(archive, opf, package):
         if len(candidates)>8:return None
         matches=set().union(*(resolve(path) for path in candidates))
         if matches:return matches.pop() if len(matches)==1 else None
-    return None
+    # Some converted books put an unlabelled cover before the title on the first page.
+    spine=next((node for node in package.findall("./{*}spine/{*}itemref")
+                if node.get("linear","yes")!="no"),None)
+    if spine is None:return None
+    item=next((node for node in package.findall("./{*}manifest/{*}item")
+               if node.get("id")==spine.get("idref")),None)
+    page=target(opf,item.get("href")) if item is not None else None
+    if page not in entries:return None
+    try:body=cover_xml(archive,page).find(".//{*}body")
+    except (ValueError,ET.ParseError,LookupError):return None
+    if body is None:return None
+    block=next((node for node in body if "".join(node.itertext()).strip()
+                or any(local(n) in ("img","image") for n in node.iter())),None)
+    if block is None or (body.text or "").strip() or "".join(block.itertext()).strip():return None
+    images=[n for n in block.iter() if local(n) in ("img","image")]
+    if len(images)!=1:return None
+    img=images[0]
+    path=target(page,img.get("src") or img.get("href") or img.get("{http://www.w3.org/1999/xlink}href"))
+    if not raster(path) or not resolve(path):return None
+    # Ignore publisher logos, ornaments and landscape illustrations.
+    from media_tools import front_image_size
+    with archive.open(path) as stream:
+        width,height=front_image_size(stream)
+    return path if width>=240 and 1.15*width<=height<=2.25*width else None
 
 
 def keep_epub_cover(archive, folder, cover):

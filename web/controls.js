@@ -34,7 +34,7 @@ const returnToAudio=action(tr("Zur Hörstelle"),()=>{followPassage=true;activeSp
 const returnToReading=action(tr("Zur Lesestelle zurück"),()=>undoReaderJump().catch(hint));returnToReading.hidden=true;
 const readerMenu=el("details");readerMenu.append(el("summary",tr("Werkzeuge")));
 toolsRow.append(aa,returnToAudio,returnToReading,readerMenu);
-const players=(data)=>api("web/player",data?"POST":"GET",data);
+const players=(data)=>api("web/player?media=all",data?"POST":"GET",data);
 function readerControls(){
   paperToggle.hidden=true;
   returnToReading.hidden=!isPaged()||jumpBack?.pub!==publication;
@@ -122,15 +122,36 @@ async function bookmarkSheet(){
     box.append(line(pick,tool(tr("Entfernen"),async()=>{await players({book:current.id,kind:"bookmark",remove:m.id});await bookmarkSheet();})));
   }
 }
-async function queueSheet(){
-  const state=await players(),box=sheet(tr("Als Nächstes"));
-  for(const i of state.items.filter(i=>i.kind==="queue")){
-    const book=books.find(b=>b.id===i.book);if(!book)continue;
-    box.append(line(tool(book.title,async()=>{studio.close();await openReader(book,true,"listen");}),
-      tool(tr("Nach vorn"),async()=>{await players({kind:"promote",book:book.id});await queueSheet();}),
-      tool(tr("Entfernen"),async()=>{await players({kind:"queue",book:book.id,remove:true});await queueSheet();})));
-  }
-  if(!box.children.length)box.append(el("p",tr("Die Warteschlange ist leer.")));
+let queueRequest=0;
+async function queuePage(change){
+  const request=++queueRequest;
+  await leaveReader();
+  if(request!==queueRequest)return;
+  show("queueView");
+  const box=$("queueRows");box.setAttribute("aria-busy","true");
+  try{
+    const state=await players(change);
+    if(request!==queueRequest||$("queueView").hidden)return;
+    const rows=state.items.filter(i=>i.kind==="queue");
+    queuePreview=rows.slice(0,4).map(i=>({id:i.book,title:i.title}));
+    box.replaceChildren();
+    for(const [index,item] of rows.entries()){
+      const b=books.find(book=>book.id===item.book);
+      const row=el("div",null,"upNextRow");
+      const open=action(item.title,async()=>{if(!b)await refresh();const book=b||books.find(v=>v.id===item.book);if(book)await openReader(book,true);});
+      if(b)open.prepend(cover(b));row.append(open);
+      for(const [kind,label,disabled] of [["up","Nach oben",index===0],["down","Nach unten",index===rows.length-1],["last","Ans Ende",index===rows.length-1],["queue","Entfernen",false]]){
+        const button=action(tr(label),()=>queuePage({kind,book:item.book,remove:kind==="queue"}));button.disabled=disabled;row.append(button);
+      }
+      row.draggable=true;
+      row.ondragstart=e=>e.dataTransfer.setData("text/plain",String(item.book));
+      row.ondragover=e=>e.preventDefault();
+      row.ondrop=e=>{e.preventDefault();const book=Number(e.dataTransfer.getData("text/plain"));
+        if(book!==item.book&&rows.some(r=>r.book===book))queuePage({book,kind:e.clientY<row.getBoundingClientRect().top+row.offsetHeight/2?"before":"after",relative:item.book}).catch(hint);};
+      box.append(row);
+    }
+    if(!rows.length)box.append(el("p",tr("Die Warteschlange ist leer.")));
+  }finally{if(request===queueRequest)box.removeAttribute("aria-busy");}
 }
 async function finishTitle(playNext){
   if(!publication||loading)return;
@@ -151,7 +172,7 @@ async function finishTitle(playNext){
   }
   if(request!==readerRequest||current)return;
   const atPlayer=wasVisible&&playerVisible()&&detailBook?.id===book.id;
-  if(next){
+  if(next&&next.category!=="ebook"){
     await openReader(next,true,"listen",!atPlayer);
     if(current?.id===next.id)await media.play();
     return;
@@ -162,9 +183,9 @@ async function finishTitle(playNext){
   }
   await refresh();
 }
-const queueNav=action(tr("Als Nächstes"),queueSheet);queueNav.dataset.symbol="☷";queueNav.setAttribute("aria-label",tr("Als Nächstes"));queueNav.title=tr("Als Nächstes");$("statsNav").before(queueNav);
+const queueNav=action(tr("Als Nächstes"),()=>queuePage());queueNav.id="upNextNav";$("miniQueue").onclick=()=>queuePage().catch(hint);queueNav.dataset.symbol="☷";queueNav.setAttribute("aria-label",tr("Als Nächstes"));queueNav.title=tr("Als Nächstes");$("statsNav").before(queueNav);
 const options=$("reader").querySelector(".more div");
-const enqueueButton=action(tr("Zu „Als Nächstes“ hinzufügen"),async()=>{await players({book:detailBook.id,kind:"queue"});await queueSheet();});
+const enqueueButton=action(tr("Zu „Als Nächstes“ hinzufügen"),()=>queuePage({book:detailBook.id,kind:"queue"}));
 const playedButton=action("",async()=>{
   const book=detailBook;
   playedButton.disabled=true;
