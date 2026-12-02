@@ -85,7 +85,7 @@ def now():
 def default_progress(file):
     return {"fileId":file,"percentage":0,"updatedAt":None,"koreader":None,"resumeMode":None,
             "text":dict.fromkeys(("cfi","page","webOffset","updatedAt")),
-            "narration":dict.fromkeys(("seconds","fragment","sectionIndex","percentage","updatedAt")),
+            "narration":dict.fromkeys(("seconds","fragment","sectionIndex","percentage","updatedAt","remainingSeconds")),
             "kobo":dict.fromkeys(("source","type","value","contentPercent"))}
 
 
@@ -94,6 +94,7 @@ def get_progress(db, owner, file):
     if not row:return default_progress(file)
     data=json.loads(row[0])
     data.setdefault("resumeMode",None)
+    data["narration"].setdefault("remainingSeconds",None)
     return data
 
 

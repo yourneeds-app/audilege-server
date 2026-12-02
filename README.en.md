@@ -1,4 +1,4 @@
-# Audilege Server 0.4.37
+# Audilege Server 0.4.38
 
 Swipe through up to twelve more titles in progress on Home. Up Next remembers your preferred view and shows covers in both the list and the grid.
 

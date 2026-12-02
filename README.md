@@ -1,4 +1,4 @@
-# Audilege Server 0.4.37
+# Audilege Server 0.4.38
 
 Unter „Auch angefangen“ kannst du durch bis zu zwölf weitere Titel wischen. „Als Nächstes“ zeigt dieselbe Warteschlange als Liste mit kleinen Covern oder als Coverraster und merkt sich die gewählte Ansicht.
 

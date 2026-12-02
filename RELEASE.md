@@ -1,7 +1,7 @@
 ## Deutsch
 
-Unter „Auch angefangen“ kannst du durch bis zu zwölf weitere Titel wischen. „Als Nächstes“ zeigt dieselbe Warteschlange als Liste mit kleinen Covern oder als Coverraster und merkt sich die gewählte Ansicht.
+Der Fortschrittsabgleich liefert die Restzeit auch dann als unbekannt zurück, wenn ein älterer Hörstand sie noch nicht enthält. Die Android-App kann solche Hörstände wieder öffnen, aktualisieren und bis zum Buchende abgleichen. Eine erneute Einlesung der Bibliothek ist dafür nicht erforderlich.
 
 ## English
 
-Swipe through up to twelve more titles in progress on Home. Up Next remembers your preferred view and shows covers in both the list and the grid.
+Progress responses now include a nullable remaining time for new and existing listening positions. Android can resume these positions, upload further playback and sync completion without a library rescan.

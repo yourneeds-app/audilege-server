@@ -134,6 +134,34 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call("/api/v1/dashboard/scrollers/continue-reading")["books"][0]["id"],b)
         self.assertEqual(self.call("/api/v1/books/query",{"pagination":{"page":0,"size":10}})["total"],1)
 
+    def test_android_can_resume_legacy_audio_progress_and_finish(self):
+        book=self.call("/web/books",{"files":[self.upload(epub(True),"fixture.epub")],"category":"ebook"})["id"]
+        edition=self.call(f"/api/v1/books/{book}")["files"][0]["id"]
+        route="/api/v1/reading-progress"
+        def read():return self.call(f"{route}?fileId={edition}")["items"][0]
+        def write(previous,percent,remaining):
+            payload=dict(fileId=edition,kind="narration",resumeMode="listen",editedAt=previous,percentage=percent,
+                         narration=dict(fragment="a.xhtml#w",sectionIndex=0,seconds=60-remaining,remainingSeconds=remaining))
+            return self.call(route,{"writes":[payload]},"PUT")["results"][0]
+        self.assertIsNone(read()["narration"]["remainingSeconds"])
+        legacy=write("1970-01-01T00:00:00.000Z",40,36)["progress"]
+        del legacy["narration"]["remainingSeconds"]
+        with self.lib.db() as db:
+            db.execute("UPDATE progress SET data=? WHERE owner=(SELECT id FROM users WHERE name='eins') AND edition=?",
+                       (json.dumps(legacy),edition))
+        restored=read()
+        self.assertIsNone(restored["narration"]["remainingSeconds"])
+        self.assertEqual(restored["updatedAt"],legacy["updatedAt"])
+        self.assertEqual(restored["narration"]["seconds"],24)
+        near_end=write(restored["updatedAt"],95,3)
+        self.assertEqual(near_end["status"],"saved")
+        self.assertEqual(read()["narration"]["remainingSeconds"],3)
+        self.assertEqual(write(near_end["progress"]["updatedAt"],100,0)["status"],"saved")
+        self.assertEqual(read()["percentage"],100)
+        self.assertEqual(read()["narration"]["remainingSeconds"],0)
+        self.assertEqual(write(restored["updatedAt"],95,3)["status"],"superseded")
+        self.assertEqual(self.call("/api/v1/dashboard/scrollers/continue-reading")["books"],[])
+
     def test_bulk_statistics_sync_is_idempotent_and_keeps_archived_activity(self):
         path="/api/v1/user-statistics/sync"
         session=dict(fileId=42,sessionId="fixture-once",title="Fiktive entfernte Folge",sessionType="listen",
