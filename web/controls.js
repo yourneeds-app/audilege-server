@@ -75,10 +75,8 @@ function timerSheet(){
 }
 async function locate(index,offset,cue=-1,remember=true,time=0,play=false){
   if(remember)rememberJump();
-  const pub=publication,b=current;setChapter(index);const model=await getPassage(pub,index,b);if(pub!==publication||index!==chapter)return;
-  currentPassage=model;
-  if(isPaged()){syncMode(offset);positionPage(offset);}
-  else if(cues.length){setCue(cue>=0?Math.min(cue,cues.length-1):cueAtOffset(offset),time,play);}
+  if(!await setChapter(index,offset))return;
+  if(!isPaged()&&cues.length)setCue(cue>=0?Math.min(cue,cues.length-1):cueAtOffset(offset),time,play);
   dirty=true;await queueProgress();
 }
 function findInBook(){
@@ -107,10 +105,10 @@ async function bookmarkSheet(){
   for(const m of state.marks.filter(m=>m.book===current.id&&!m.end_cfi)){
     const pick=tool(m.label,async()=>{
       studio.close();
-      const pub=publication,b=current,model=await getPassage(pub,m.chapter,b);
+      const pub=publication,b=current,[data,model]=await chapterResources(pub,m.chapter,b);
       if(pub!==publication)return;
       const offset=(m.anchor?model?.anchors.get(m.anchor):null)??(m.cfi?fromCfi(model,m.cfi):null)??m.offset;
-      const clips=pub.sections[m.chapter].cues;
+      const clips=data.cues;
       let cue=m.cue,time=0;
       if(m.audio_ms!=null&&clips.length){
         const position=m.audio_ms/1000,times=cueTimes(clips);

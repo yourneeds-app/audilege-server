@@ -1,4 +1,6 @@
-# Audilege Server 0.4.39
+# Audilege Server 0.4.40
+
+The web reader loads the table of contents and the section you open separately. The server prepares compressed index data during import for new titles and on the first request after the update for existing titles.
 
 Swipe through up to twelve more titles in progress on Home. Up Next remembers your preferred view and shows covers in both the list and the grid.
 

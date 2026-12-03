@@ -36,6 +36,7 @@ import linked_media
 from activity import merged
 import maintenance
 import dictionary_lookup
+import reader_index
 
 
 def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=False,subscribed_podcasts=False):
@@ -294,23 +295,8 @@ def browser_bundle():
 
 
 def edition_index(folder, file_id, compressed, cover):
-    index = folder / "index.json"
-    stat = index.stat()
-    # Limit the resident cache even for editions with very large word-level indexes.
-    render = cached_edition_index if stat.st_size <= 24 * 1024**2 else encode_edition_index
-    return render(index, stat.st_mtime_ns, stat.st_size, file_id, compressed, cover)
-
-
-def encode_edition_index(index, _mtime, _size, file_id, compressed, cover):
-    data = json.loads(index.read_bytes())
-    data.pop("files", None)
-    data["fileId"] = file_id
-    data["cover"] = cover
-    payload = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
-    return gzip.compress(payload, compresslevel=3, mtime=0) if compressed else payload
-
-
-cached_edition_index = lru_cache(maxsize=4)(encode_edition_index)
+    rev = reader_index.revision(folder, file_id, cover)
+    return reader_index.payload(folder, file_id, cover, rev, "full", compressed)
 
 
 @lru_cache(maxsize=24)
@@ -868,23 +854,27 @@ class Handler(BaseHTTPRequestHandler):
                     store_activity_session(db,owner,edition,d)
                     db.commit()
                     return self.output({})
-            match=re.fullmatch(r"/web/editions/(\d+)|/api/v1/epub/(\d+)/(?:media-overlay/)?file/(.+)",path)
+            match=re.fullmatch(r"/web/editions/(\d+)(?:/(manifest)|/chapters/(0|[1-9]\d*))?",path)
             if match and method=="GET":
-                edition,folder=self.lib.edition(db,int(match[1] or match[2]),param("fileId"))
-                if match[1]:
-                    compressed=accepts_gzip(self.headers.get("Accept-Encoding",""))
-                    payload=edition_index(folder, edition["id"], compressed, edition["cover"])
-                    headers=[("Vary","Accept-Encoding")]
-                    if compressed:
-                        headers.append(("Content-Encoding","gzip"))
-                    self.respond(200,"application/json; charset=utf-8",len(payload),headers)
-                    if self.command!="HEAD":
-                        self.wfile.write(payload)
-                    return
+                edition,folder=self.lib.edition(db,int(match[1]),param("fileId"))
+                rev=reader_index.revision(folder,edition["id"],edition["cover"])
+                if param("rev") and param("rev")!=rev:
+                    return self.output({"error":"Die Ausgabe wurde aktualisiert."},409)
+                name=match[2] or match[3] or "full"
+                compressed=accepts_gzip(self.headers.get("Accept-Encoding",""))
+                wire=reader_index.payload(folder,edition["id"],edition["cover"],rev,name,compressed)
+                headers=[("Vary","Accept-Encoding")]
+                if compressed:headers.append(("Content-Encoding","gzip"))
+                self.respond(200,"application/json; charset=utf-8",len(wire),headers)
+                if self.command!="HEAD":self.wfile.write(wire)
+                return
+            match=re.fullmatch(r"/api/v1/epub/(\d+)/(?:media-overlay/)?file/(.+)",path)
+            if match and method=="GET":
+                edition,folder=self.lib.edition(db,int(match[1]),param("fileId"))
                 index_path=folder/"resources.json"
                 stat=index_path.stat()
                 files=resource_index(index_path,stat.st_mtime_ns,stat.st_size)
-                name=unquote(match[3])
+                name=unquote(match[2])
                 for _ in range(2):
                     if name in files:
                         break

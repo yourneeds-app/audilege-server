@@ -18,6 +18,7 @@
 .shell:has(#reader:not([hidden]):is([data-mode="read"],[data-mode="along"])) :is(aside#sidebar,#menuToggle){display:none}
 .shell:has(#reader:not([hidden]):is([data-mode="read"],[data-mode="along"])) main.page{margin:0 auto;max-width:none;padding:1rem clamp(.7rem,3vw,3rem)}
 #reader[data-mode=along] :is(#text,.readControls,.readerExtras){width:min(100%,66ch);margin-inline:auto}
+#reader[data-mode=along] #text p:nth-of-type(n+10){content-visibility:auto;contain-intrinsic-block-size:auto 5em}
 #reader:is([data-mode=read],[data-mode=along]) .readControls{justify-content:center}
 #reader#reader[data-mode=along] #player{left:50%;width:min(36rem,calc(100% - 1.5rem))}
 #reader#reader[data-mode=along] #player:has(#showDock:not([hidden])){width:auto}

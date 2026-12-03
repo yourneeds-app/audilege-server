@@ -108,17 +108,17 @@ async function readerNotesSheet(){
     if(m.note)row.append(el("p",m.note));
     async function jump(hear){
       studio.close();
-      const target=await getPassage(pub,m.chapter,book);
+      const [data,target]=await chapterResources(pub,m.chapter,book);
       if(pub!==publication||!target)return;
       if(readerMode!==(hear?"along":"read"))await changeMode(hear?"along":"read");
       if(pub!==publication)return;
-      const offset=fromCfi(target,m.cfi)??m.offset,clips=pub.sections[m.chapter].cues;
+      const offset=fromCfi(target,m.cfi)??m.offset,clips=data.cues;
       const fragment=m.anchor?.split("#").at(-1);
       const cue=fragment?clips.findIndex(c=>c.anchor?.split("#").at(-1)===fragment):-1;
       await locate(m.chapter,offset,cue,true,0,hear);
     }
     row.append(tool(tr("Hier lesen"),()=>jump(false)));
-    if(m.anchor&&pub.sections[m.chapter]?.cues.length)row.append(tool(tr("Ab hier hören"),()=>jump(true)));
+    if(m.anchor&&pub.sections[m.chapter]?.cueCount)row.append(tool(tr("Ab hier hören"),()=>jump(true)));
     const edit=el("details"),note=el("textarea");note.maxLength=4000;note.value=m.note||"";
     edit.append(el("summary",tr("Notiz bearbeiten")),labelControl(tr("Notiz"),note),tool(tr("Speichern"),async()=>{
       await loadReaderNotes(book,pub,{add:[{...m,note:note.value.trim()}],remove:[]});await readerNotesSheet();

@@ -71,17 +71,23 @@ function chapterModel(xml, path) {
 async function getPassage(pub,index,book) {
   const sec=pub.sections[index];
   if (!sec.path || !["audilege","ebook"].includes(book.category)) return null;
-  let task=passageCache.get(sec);
-  if (!task) {
+  let chapters=passageCache.get(pub);
+  if(!chapters){chapters=new Map();passageCache.set(pub,chapters);}
+  let task=chapters.get(index);
+  if(task)chapters.delete(index);
+  else{
     const path=sec.path.split("/").map(encodeURIComponent).join("/");
     task=fetch("api/v1/epub/"+book.id+"/file/"+path+"?fileId="+pub.fileId).then(async response=>{
       if (!response.ok) throw Error(tr("Abschnitt konnte nicht geladen werden."));
       return chapterModel(await response.text(),sec.path);
+    }).catch(()=>{
+      if(chapters.get(index)===task)chapters.delete(index);
+      if(current===book && publication===pub && chapter===index)message(tr("Originalformatierung konnte nicht geladen werden. Der Abschnitt wird als Text angezeigt."));
+      return null;
     });
-    passageCache.set(sec,task);
-    task=task.catch(()=>{passageCache.delete(sec);message(tr("Originalformatierung konnte nicht geladen werden. Der Abschnitt wird als Text angezeigt."));return null;});
-    passageCache.set(sec,task);
   }
+  chapters.set(index,task);
+  if(chapters.size>3)chapters.delete(chapters.keys().next().value);
   return task;
 }
 function passageRun(runs,offset) {
@@ -116,6 +122,13 @@ function renderPassage(root,model,paged) {
   const pub=publication,book=current;
   const live=[];
   if(!paged){
+    root.lang=pub.language||"de";
+    if(spokenPassage?.model===model && spokenPassage.timed===cues &&
+       spokenPassage.first===root.firstChild && spokenPassage.anchors===anchorNodes){
+      highlight();
+      paintReaderNotes();
+      return;
+    }
     anchorNodes=new Map();sentenceNodes=new Map();activeSpans=[];
     spokenPassage={model,runs:live,groups:new Map(),timed:cues,pauses:[],marked:null,lastSentence:null};
     for(let i=1;i<cues.length;i++){
@@ -125,6 +138,10 @@ function renderPassage(root,model,paged) {
   }
   function build(item) {
     if(item.text===undefined) {
+      // Location and sentence IDs are recorded on the text run. Keep one
+      // highlightable span per word instead of nesting it in an empty wrapper.
+      if(item.tag==="span" && item.children.length===1 && item.children[0].text!==undefined)
+        return build(item.children[0]);
       const node=document.createElement(item.tag);
       if(item.tag==="img"){
         node.alt=item.alt;
@@ -163,16 +180,15 @@ function renderPassage(root,model,paged) {
     if(paged || (!item.anchor&&!item.sentence))return node;
     const span=document.createElement("span");span.append(node);
     span.dataset.anchor=item.anchor;span.dataset.sentence=item.sentence;
-    for (const [map,key] of [[anchorNodes,item.anchor],[sentenceNodes,item.sentence]]) {
-      if(!key)continue;
-      if(!map.has(key))map.set(key,[]);
-      map.get(key).push(span);
-    }
+    if(item.anchor)appendSpan(anchorNodes,item.anchor,span);
+    if(item.sentence)appendSpan(sentenceNodes,item.sentence,span);
     return span;
   }
   root.replaceChildren(...model.tree.children.map(build));
   if(paged){pageContent=model.content;pageRuns=live;}
   else {
+    spokenPassage.first=root.firstChild;
+    spokenPassage.anchors=anchorNodes;
     // Group unaligned word spans with the nearest timed word in their sentence.
     // Never invent timestamps or bridge a sentence boundary.
     const timed=new Set(cues.map(c=>c.anchor));
@@ -189,6 +205,10 @@ function renderPassage(root,model,paged) {
     highlight();
   }
   paintReaderNotes();
+}
+function appendSpan(map,id,span) {
+  const existing=map.get(id);
+  if(existing)existing.push(span);else map.set(id,[span]);
 }
 function makePassageRange(runs,from,to){
   const a=passageRun(runs,from),b=passageRun(runs,to);
@@ -228,13 +248,4 @@ function markReadAlongPhrase(anchor){
 function clearReadAlongPhrase(){
   globalThis.CSS?.highlights?.delete("audilege-phrase");
   if(spokenPassage)spokenPassage.marked=null;
-}
-async function layoutPassage(offset) {
-  const pub=publication,index=chapter,mode=readerMode;
-  if(!pub)return;
-  const model=await getPassage(pub,index,current);
-  if(!model || publication!==pub || chapter!==index || readerMode!==mode)return;
-  currentPassage=model;
-  if(isPaged()) {renderPassage($("pageText"),model,true);positionPage(offset);}
-  else if(mode==="along")renderPassage($("text"),model,false);
 }

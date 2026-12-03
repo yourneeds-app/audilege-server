@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -18,6 +19,7 @@ import curation
 import abs_completion
 import linked_media
 import maintenance
+import reader_index
 from contextlib import contextmanager, closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -415,7 +417,10 @@ class Library:
                     maintenance.setting(db,"catalog_revision",uuid.uuid4().hex)
                 db.execute("DELETE FROM epub_cover_checks WHERE edition=?",(row["id"],))
 
-    def publish(self,folder,book,category,info,job=None,podcast=None,scan=None,originals=None,discs=None):
+    def publish(self,folder,book,category,info,job=None,podcast=None,scan=None,originals=None,discs=None,fields=None):
+        source_index=info
+        if fields:
+            info=info|{"metadata":info.get("metadata",{})|fields}
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             last_edition=None
@@ -490,6 +495,13 @@ class Library:
                 db.execute("INSERT OR IGNORE INTO retention(job) VALUES(?)",(job,))
                 db.execute("UPDATE books SET merged_into=? WHERE id=(SELECT companion FROM jobs WHERE id=?)",(book,job))
                 db.execute("UPDATE jobs SET state='done',note='' WHERE id=?",(job,))
+        # Preparing an optional derived representation must not hold the catalog write lock
+        # or roll back an already committed import if a cache write fails.
+        try:
+            rev=reader_index.revision(folder,file,source_index["cover"])
+            reader_index.prepare(folder,file,source_index["cover"],rev,source_index)
+        except Exception:
+            logging.getLogger(__name__).exception("Webindex wird beim ersten Öffnen erneut erstellt")
         return book
 
     def import_book(self,owner,body,podcast=None):
@@ -527,10 +539,9 @@ class Library:
             info = index_epub(epub,folder,linked=linked_epub)
             if kind=="ebook" and any(s["cues"] for s in info["sections"]):
                 kind="audilege"
-            info["metadata"].update(fields)
             if verify:verify()
             discs={os.path.normcase(str(p.parent)):p.parent.name for p,label in tracks if "/" in label} if scan and kind=="audio" else {}
-            return self.publish(folder,None,kind,info,podcast=podcast,scan=scan,discs=discs)
+            return self.publish(folder,None,kind,info,podcast=podcast,scan=scan,discs=discs,fields=fields)
         except Exception:
             shutil.rmtree(folder)
             if podcast:

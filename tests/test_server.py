@@ -1,4 +1,5 @@
 import gzip
+from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 from pathlib import Path
@@ -8,7 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -18,6 +19,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from abs_history import fetch_history
 from books import normalize_epub_xml
 from library import Library
+import reader_index
 from server import Handler, ThreadingHTTPServer
 
 
@@ -209,6 +211,55 @@ class ServerTest(unittest.TestCase):
         status, headers, body=self.call(chapter,headers={"Range":"bytes=2-5","Accept-Encoding":"gzip"},raw=True)
         self.assertEqual((status,body),(206,self.call(chapter,raw=True)[2][2:6]))
         self.assertIsNone(headers.get("Content-Encoding"))
+
+    def test_persistent_reader_manifest_and_chapters(self):
+        book=self.call("/web/books",{"files":[self.upload(epub(True),"test.epub")],"category":"ebook"})["id"]
+        route=f"/web/editions/{book}"
+        with self.lib.db() as db:
+            edition,folder=self.lib.edition(db,book,None)
+        # A newly imported edition is ready before the first HTTP request.
+        self.assertEqual(len(list(folder.glob("reader-v1-*.zip"))),1)
+        with patch.object(reader_index,"_representations",side_effect=AssertionError("Unexpected rebuild")):
+            manifest=self.call(route+"/manifest")
+            legacy=self.call(route)
+        self.assertEqual(manifest["fileId"],edition["id"])
+        section=legacy["sections"][0]
+        self.assertEqual(manifest["sections"],[dict(path=section["path"],name=section["name"],
+                          wordTiming=True,cueCount=1,duration=1)])
+        path=f"{route}/chapters/0?fileId={edition['id']}&rev={manifest['revision']}"
+        _,headers,wire=self.call(path,raw=True,headers={"Accept-Encoding":"gzip"})
+        self.assertEqual(headers["Content-Encoding"],"gzip")
+        self.assertEqual(headers["Vary"],"Accept-Encoding")
+        self.assertEqual(json.loads(gzip.decompress(wire)),section|{"finalAudioCues":[0]})
+        for suffix,expected in [("/chapters/1",404),("/chapters/0?rev=stale",409)]:
+            with self.assertRaises(HTTPError) as error:self.call(route+suffix)
+            self.assertEqual(error.exception.code,expected)
+        with self.assertRaises(HTTPError) as error:self.call(path,headers={"Authorization":""})
+        self.assertEqual(error.exception.code,401)
+
+    def test_upgrade_builds_one_reader_bundle_and_recovers_corruption(self):
+        book=self.call("/web/books",{"files":[self.upload(epub(True),"test.epub")],"category":"ebook"})["id"]
+        route=f"/web/editions/{book}"
+        with self.lib.db() as db:
+            _,folder=self.lib.edition(db,book,None)
+        old=self.call(route+"/manifest")
+        # Existing catalogs contain index.json; two consecutive sections can share one audio file.
+        index=folder/"index.json"
+        source=json.loads(index.read_bytes())
+        source["sections"].append(source["sections"][0]|{"name":"Zweites Kapitel"})
+        index.write_text(json.dumps(source),encoding="utf-8")
+        with patch.object(reader_index,"_representations",wraps=reader_index._representations) as build:
+            with ThreadPoolExecutor(4) as threads:
+                manifests=list(threads.map(self.call,[route+"/manifest"]*4))
+            self.assertEqual(build.call_count,1)
+        self.assertTrue(all(result==manifests[0] for result in manifests))
+        self.assertNotEqual(manifests[0]["revision"],old["revision"])
+        self.assertEqual(self.call(route+"/chapters/0")["finalAudioCues"],[])
+        self.assertEqual(self.call(route+"/chapters/1")["finalAudioCues"],[0])
+        bundle,=folder.glob("reader-v1-*.zip")
+        bundle.write_bytes(b"corrupt cached archive")
+        self.assertEqual(self.call(route+"/manifest"),manifests[0])
+        with ZipFile(bundle) as repaired:self.assertIsNone(repaired.testzip())
 
     def test_conversion_switches_only_after_success(self):
         bid=self.call("/web/books",{"files":[self.upload(epub(),"test.epub")],"category":"ebook"})["id"]

@@ -55,36 +55,34 @@ function recordAudioCheckpoint(reason) {
   if (!publication || !current || isPaged() || loading || !cues[cueIndex]) return;
   const previous = readListening("history", []), last = previous[0];
   const point = {chapter, cue:cueIndex, time:within(), at:Date.now(), reason};
+  point.elapsed=offsetOf(cueIndex)+point.time;
   if (last && last.chapter === chapter && last.cue === cueIndex && last.reason === reason && Math.abs(last.time-point.time) < 1) return;
   saveListening("history", [point, ...previous.slice(0,39)]);
 }
 function listeningHistorySheet() {
   const box = sheet(tr("Hörverlauf"));
-  const points = readListening("history", []).filter(p => publication.sections[p.chapter]?.cues[p.cue]);
+  const pub=publication,book=current;
+  const points = readListening("history", []).filter(p => p.cue>=0 && p.cue<pub.sections[p.chapter]?.cueCount);
   if (!points.length) box.append(el("p", tr("Hier erscheinen frühere Sprünge und Schlaftimerpositionen.")));
   const date = new Intl.DateTimeFormat(uiLanguage, {dateStyle:"short", timeStyle:"short"});
   for (const p of points) {
-    const section = publication.sections[p.chapter], time = cueTimes(section.cues)[p.cue] + p.time;
+    const section = pub.sections[p.chapter];
     const reason = {jump:"Vor dem Sprung", timer:"Sleep-Timer", output:"Wiedergabegerät"}[p.reason];
-    const button = tool(section.name + " · " + clock(time), async () => {
+    const button = tool(p.elapsed==null?section.name:section.name + " · " + clock(p.elapsed), async () => {
       studio.close();
       await locate(p.chapter, 0, p.cue, true, p.time, !media.paused);
     });
     box.append(line(button, el("small", tr(reason) + " · " + date.format(p.at))));
+    if(p.elapsed==null)chapterData(pub,p.chapter,book).then(data=>{
+      if(button.isConnected)button.textContent=section.name+" · "+clock(cueTimes(data.cues)[p.cue]+p.time);
+    }).catch(()=>{});
   }
 }
 const sentenceGroupsBySection = new WeakMap();
-const finalAudioUses = new WeakMap();
 function keepAudioTail(cue,next) {
   const tail = media.duration - cue.end;
   if (next?.path === cue.path || !(tail >= .25 && tail <= 15) || media.ended) return false;
-  let uses=finalAudioUses.get(publication);
-  if (!uses) {
-    uses=new Map();
-    for (const part of publication.sections) for (const item of part.cues) uses.set(item.path,item);
-    finalAudioUses.set(publication,uses);
-  }
-  return uses.get(cue.path) === cue;
+  return section().finalAudioCues.includes(cueIndex);
 }
 function resumeSentenceCue(part, index) {
   let groups = sentenceGroupsBySection.get(part);
@@ -154,7 +152,7 @@ function systemTransport() {
 }
 function systemChapter(step) {
   for (let i=chapter+step; i>=0 && i<publication.sections.length; i+=step) {
-    if (publication.sections[i].cues.length) { $("chapter").value=String(i); $("chapter").onchange(); return; }
+    if (publication.sections[i].cueCount) { $("chapter").value=String(i); $("chapter").onchange(); return; }
   }
 }
 if ("mediaSession" in navigator) {

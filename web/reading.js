@@ -31,22 +31,22 @@ async function changeMode(mode) {
   const wasReading=isPaged(),wasPlaying=!media.paused;
   const pub=publication,index=chapter;
   if(!pub||loading)return;
-  const model=await getPassage(pub,index,current);
-  if(publication!==pub||chapter!==index)return;
-  currentPassage=model;
-  const savedOffset=wasReading?pageOffset:(model?.anchors.get(cues[cueIndex]?.anchor)??0);
-  finishReadSession();media.pause();await queueProgress();if(!publication)return;
-  readerMode=mode;
-  if(!isPaged()&&!cues.length){
-    const next=publication.sections.findIndex((s,i)=>i>=chapter&&s.cues.length);
-    const i=next<0?publication.sections.findIndex(s=>s.cues.length):next;
-    if(i>=0)setChapter(i);
+  const savedOffset=wasReading?pageOffset:(currentPassage?.anchors.get(cues[cueIndex]?.anchor)??0);
+  finishReadSession();media.pause();await queueProgress();if(pub!==publication||chapter!==index)return;
+  let destination=index;
+  if(mode!=="read"&&!cues.length){
+    const next=pub.sections.findIndex((s,i)=>i>=index&&s.cueCount);
+    const first=next<0?pub.sections.findIndex(s=>s.cueCount):next;
+    if(first>=0)destination=first;
   }
+  if(destination!==index){
+    if(!await setChapter(destination,0,mode))return;
+  }else readerMode=mode;
   if(!isPaged()&&cues.length){
-    if(wasReading)setCue(cueAtOffset(savedOffset));
+    if(wasReading)setCue(destination===index?cueAtOffset(savedOffset):0);
     else if(!loadedAudio||loadedChapter!==chapter)setCue(Math.max(0,cueIndex));
   }
-  syncMode(savedOffset);
+  if(destination===index)syncMode(savedOffset);
   if(playerVisible())rememberRoute("reader",current.id,mode);
   dirty=true;
   await queueProgress();
@@ -69,15 +69,15 @@ function syncMode(offset) {
   resetDock();updateTransport();systemTransport();
   if(listen)renderChapters();
   if(readerMode!=="along")$("modeWrap").hidden=true;else {
-    renderText();
     if(currentPassage)renderPassage($("text"),currentPassage,false);
-    else layoutPassage(0).catch(hint);
+    else renderText();
+    updateMarkOptions();
   }
   if(paged){
-    pageContent=section().lines.join("\n\n");$("pageText").lang=publication.language||"de";
+    $("pageText").lang=publication.language||"de";
     pageRuns=[];
     if(currentPassage)renderPassage($("pageText"),currentPassage,true);
-    else {$("pageText").textContent=pageContent;layoutPassage(offset).catch(hint);}
+    else {pageContent=section().lines.join("\n\n");$("pageText").textContent=pageContent;}
     $("pageWindow").scrollLeft=0;positionPage(offset);
     if(readerMode==="read")startReadSession("read");
   }
@@ -125,12 +125,13 @@ function positionPage(offset){
   $("prevPage").disabled=chapter===0&&pageIndex===0;
   updateNextPage();
 }
-function turn(direction) {
+async function turn(direction) {
   if(!publication||!isPaged())return;
   const n=pageIndex+direction;
   if(n>=0&&n<pageCount)positionPage(firstOffset(n));
   else if(publication.sections[chapter+direction]){
-    setChapter(chapter+direction);if(direction<0)positionPage(firstOffset(pageCount-1));
+    if(!await setChapter(chapter+direction))return;
+    if(direction<0)positionPage(firstOffset(pageCount-1));
   }else return;
   dirty=true;queueProgress();
 }
@@ -217,7 +218,7 @@ function clock(seconds){
 function renderChapters(){
   const list=$("trackRows");list.replaceChildren();
   for(const [i,s] of publication.sections.entries()){
-    if(!s.cues.length)continue;
+    if(!s.cueCount)continue;
     const b=el("button");b.append(el("span",s.name),el("small",clock(partDuration(s))));
     if(i===chapter)b.setAttribute("aria-current","true");
     b.onclick=()=>{$("chapter").value=String(i);$("chapter").onchange();};list.append(b);

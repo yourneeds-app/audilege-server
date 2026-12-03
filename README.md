@@ -1,4 +1,6 @@
-# Audilege Server 0.4.39
+# Audilege Server 0.4.40
+
+Der Webreader lädt die Inhaltsübersicht und den geöffneten Abschnitt einzeln. Der Server erstellt die komprimierten Indexdaten bei neuen Ausgaben während des Imports und bei bestehenden Büchern einmalig beim ersten Zugriff nach dem Update.
 
 Unter „Auch angefangen“ kannst du durch bis zu zwölf weitere Titel wischen. „Als Nächstes“ zeigt dieselbe Warteschlange als Liste mit kleinen Covern oder als Coverraster und merkt sich die gewählte Ansicht.
 
