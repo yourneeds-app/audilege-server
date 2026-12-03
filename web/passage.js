@@ -90,11 +90,12 @@ async function getPassage(pub,index,book) {
   if(chapters.size>3)chapters.delete(chapters.keys().next().value);
   return task;
 }
-function passageRun(runs,offset) {
+function passageRunIndex(runs,offset) {
   let lo=0,hi=runs.length;
   while(lo<hi){const mid=(lo+hi)>>>1;if(runs[mid].start<=offset)lo=mid+1;else hi=mid;}
-  return runs[Math.max(0,lo-1)];
+  return Math.max(0,lo-1);
 }
+function passageRun(runs,offset) {return runs[passageRunIndex(runs,offset)];}
 function cfiAt(offset) {
   const run=currentPassage && passageRun(currentPassage.runs,offset);
   return "epubcfi(/"+(publication.spineStep||6)+"/"+(2*(chapter+1))+"!"+
@@ -129,7 +130,8 @@ function renderPassage(root,model,paged) {
       paintReaderNotes();
       return;
     }
-    anchorNodes=new Map();sentenceNodes=new Map();activeSpans=[];
+    highlight(-1);
+    anchorNodes=new Map();sentenceNodes=new Map();
     spokenPassage={model,runs:live,groups:new Map(),timed:cues,pauses:[],marked:null,lastSentence:null};
     for(let i=1;i<cues.length;i++){
       const a=cues[i-1],b=cues[i],at=model.anchors.get(b.anchor);
@@ -218,9 +220,20 @@ function makePassageRange(runs,from,to){
   range.setEnd(b.node,Math.min(b.node.length,to-b.start));
   return range;
 }
+// Split only when a phrase boundary falls inside one original text run. Keep the
+// live node offsets accurate so selections, notes and EPUB locations still agree.
+function phraseRunBoundary(runs,offset){
+  const index=passageRunIndex(runs,offset),run=runs[index],within=offset-run.start;
+  if(within===0)return index;
+  if(within<run.node.length){
+    const node=run.node.splitText(within);
+    runs.splice(index+1,0,{start:offset,node});
+  }
+  return index+1;
+}
 function markReadAlongPhrase(anchor){
   const state=spokenPassage;
-  if(!globalThis.CSS?.highlights||!globalThis.Highlight||!state||state.model!==currentPassage
+  if(!state||state.model!==currentPassage
       ||state.timed!==cues||sentenceNodes.has(anchor))return false;
   const text=state.model.content;
   let at=state.model.anchors.get(anchor);
@@ -239,13 +252,27 @@ function markReadAlongPhrase(anchor){
     }
   }
   const [from,to]=audilegePhraseBounds(text,bounds.start,bounds.end,at,state.pauses);
-  if(state.marked?.[0]===from&&state.marked?.[1]===to)return true;
-  const range=makePassageRange(state.runs,from,to);
-  if(!range)return false;
-  CSS.highlights.set("audilege-phrase",new Highlight(range));
-  state.marked=[from,to];return true;
+  if(state.marked?.from===from&&state.marked.to===to)return true;
+  clearReadAlongPhrase();
+  if(from>=to)return false;
+  const first=phraseRunBoundary(state.runs,from),end=phraseRunBoundary(state.runs,to);
+  const spans=[];
+  let wrapped=false;
+  for(let i=first;i<end;i++){
+    const node=state.runs[i].node;
+    let span=node.parentElement;
+    if(span.tagName!=="SPAN"||span.childNodes.length!==1){
+      span=document.createElement("span");
+      node.before(span);span.append(node);wrapped=true;
+    }
+    span.classList.add("phraseCurrent");spans.push(span);
+  }
+  state.marked={from,to,spans};
+  if(wrapped)paintReaderNotes();
+  return true;
 }
 function clearReadAlongPhrase(){
-  globalThis.CSS?.highlights?.delete("audilege-phrase");
-  if(spokenPassage)spokenPassage.marked=null;
+  if(!spokenPassage?.marked)return;
+  for(const span of spokenPassage.marked.spans)span.classList.remove("phraseCurrent");
+  spokenPassage.marked=null;
 }

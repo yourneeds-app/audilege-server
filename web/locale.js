@@ -154,6 +154,9 @@ Object.assign(strings,{
 });
 
 strings["Sinnabschnitt"]="Phrase";
+strings["Zeitversatz der Markierung"]="Highlight timing";
+strings["früher"]="earlier";
+strings["später"]="later";
 Object.assign(strings,{"Serie fortsetzen":"Continue series","Gehört":"Played","Podcast A–Z":"Podcast A–Z","Podcast Z–A":"Podcast Z–A"});
 Object.assign(strings,{"Nur Cover auswählen":"Select cover only","Cover ausgewählt. Zum Übernehmen speichern.":"Cover selected. Save to apply."});
 Object.assign(strings,{

@@ -117,6 +117,11 @@ preference(readingPrefs,"margin",tr("Seitenrand"),[["1",tr("Schmal")],["1.5",tr(
 preference(readingPrefs,"flow",tr("Lesedarstellung"),[["page",tr("Blättern")],["scroll",tr("Scrollen")]],"page",v=>document.documentElement.dataset.flow=v);
 const markPref=preference(readingPrefs,"mark",tr("Markierung"),[["word",tr("Wort")],["phrase",tr("Sinnabschnitt")],["sentence",tr("Satz")]],$("mode").value,v=>{$("mode").value=v;localStorage.setItem("audilege-mark",v);if(publication)highlight();});
 $("mode").addEventListener("change",()=>{markPref.value=$("mode").value;localStorage.setItem("audilege-pref-mark",markPref.value);});
+const markDelays=Array.from({length:61},(_,i)=>{
+  const ms=(i-30)*50;
+  return [String(ms),ms===0?"0 ms":Math.abs(ms)+" ms "+tr(ms<0?"früher":"später")];
+});
+const markDelayPref=preference(readingPrefs,"markDelay",tr("Zeitversatz der Markierung"),markDelays,"0",()=>{if(publication)highlight();});
 const jumps=["5","10","15","30","60"].map(n=>[n,n+" s"]);
 function skipPref(key,label,button,direction){
   preference(audioPrefs,key,label,jumps,"15",v=>{

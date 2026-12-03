@@ -479,7 +479,7 @@ async function closeReader(){
   resetDock();finishReadSession();
   recordListening();media.pause();const saved=queueProgress();generation++;publication=null;current=null;loadedAudio="";loadedChapter=-1;pendingSeek=null;
   chapterRequest++;changingChapter=false;activeSection=null;cues=[];
-  media.removeAttribute("src");media.load();clearReadAlongPhrase();loading=false;
+  media.removeAttribute("src");media.load();highlight(-1);loading=false;
   currentPassage=null;spokenPassage=null;pageRuns=[];pageContent="";activeSpans=[];
   anchorNodes.clear();sentenceNodes.clear();pausedBook=null;freshEpisode=null;
   currentSelection=null;textActions.hidden=true;
@@ -490,7 +490,7 @@ async function closeReader(){
   await saved;
 }
 function renderText(){
-  const node=$("text"),s=section();node.replaceChildren();activeSpans=[];node.lang=publication.language;
+  const node=$("text"),s=section();highlight(-1);node.replaceChildren();node.lang=publication.language;
   anchorNodes=new Map();sentenceNodes=new Map();
   for(const [text,anchor,sentence] of s.tokens){
     if(!anchor&&!sentence&&text==="\n"){node.append(el("br"));continue;}
@@ -512,12 +512,9 @@ function updateMarkOptions(){
 }
 let highlightedCueIndex=-1;
 function markingCueIndex(){
-  let index=cueIndex;
-  if($("mode").value!=="phrase"||media.paused||pendingSeek!=null||!cues[index])return index;
-  const target=media.currentTime+.4;
-  while(index+1<cues.length&&cues[index+1].path===cues[index].path
-      &&cues[index+1].begin>=cues[index].begin&&cues[index+1].begin<=target)index++;
-  return index;
+  if(readerMode!=="along")return -1;
+  const targetMs=Math.round((pendingSeek??media.currentTime)*1000)-Number(prefs.markDelay);
+  return readAlongCueAt(cues,cueIndex,targetMs,$("mode").value==="phrase"?1500:150);
 }
 function highlight(index=markingCueIndex()){
   highlightedCueIndex=index;
@@ -537,7 +534,7 @@ function highlight(index=markingCueIndex()){
 $("mode").value=localStorage.getItem("audilege-mark")||"word";
 $("mode").onchange=()=>{localStorage.setItem("audilege-mark",$("mode").value);highlight();};
 function setCue(i,offset=0,play=false){
-  cueIndex=i;const c=cues[i];if(!c)return;highlight(i);
+  cueIndex=i;const c=cues[i];if(!c)return;
   loadedChapter=chapter;
   const url="api/v1/epub/"+current.id+"/media-overlay/file/"+c.path.split("/").map(encodeURIComponent).join("/")+"?fileId="+publication.fileId;
   const t=c.begin+Math.max(0,Math.min(offset,c.end-c.begin));
@@ -545,10 +542,11 @@ function setCue(i,offset=0,play=false){
     loadedAudio=url;pendingSeek=t;
     media.src=url;media.load();
   }else if(Math.abs(media.currentTime-t)>.08){pendingSeek=t;media.currentTime=t;}
+  highlight();
   if(play&&!isPaged())media.play().catch(hint);
 }
 media.onloadedmetadata=()=>{if(pendingSeek!=null){media.currentTime=pendingSeek;pendingSeek=null;}};
-media.onseeked=()=>{pendingSeek=null;if(!loading&&!isPaged())dirty=true;updateCue();if(media.paused)queueProgress();};
+media.onseeked=()=>{pendingSeek=null;if(!loading&&!isPaged())dirty=true;updateCue();highlight();if(media.paused)queueProgress();};
 function displayChapter(i,data,model,offset=0){
   finishReadSession();
   activeSection=data;currentPassage=model;pageRuns=[];
@@ -629,8 +627,8 @@ $("chapter").onchange=async()=>{
   if(cues.length)setCue(0,0,playing);
   dirty=true;await queueProgress();
 };
-$("text").onclick=e=>{if(!e.target.dataset?.anchor)return;let i=cues.findIndex(q=>q.anchor===e.target.dataset.anchor);
-  if(i<0 && e.target.dataset.sentence)i=cues.findIndex(q=>q.anchor===e.target.dataset.sentence);
+$("text").onclick=e=>{const target=e.target.closest("[data-anchor]");if(!target?.dataset.anchor)return;let i=cues.findIndex(q=>q.anchor===target.dataset.anchor);
+  if(i<0 && target.dataset.sentence)i=cues.findIndex(q=>q.anchor===target.dataset.sentence);
   if(i>=0){setCue(i,0,!media.paused);dirty=true;queueProgress();}};
 function displayBook(book,active,remember=true){
   detailBook=book;$("reader").dataset.category=book.category;

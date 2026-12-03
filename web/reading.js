@@ -53,6 +53,7 @@ async function changeMode(mode) {
   if(wasPlaying&&!isPaged())await media.play();
 }
 function syncMode(offset) {
+  if(readerMode!=="along")highlight(-1);
   readerControls();
   $("reader").classList.remove("focusPaper");
   paperHeading.textContent=section().name;paperHeading.hidden=readerMode==="listen";

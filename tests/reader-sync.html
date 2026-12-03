@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Audilege web reader sync tests</title>
+<iframe id="reader-frame" title="Reader under test"></iframe>
+<script>
+"use strict";
+const readerFrame = document.getElementById("reader-frame");
+const readerReady = new Promise((resolve, reject) => {
+    readerFrame.onload = () => {
+        const doc = readerFrame.contentDocument;
+        const observer = doc.createElement("script");
+        observer.src = new URL("reader-sync-observer.js", document.baseURI).href;
+        observer.onload = resolve;
+        observer.onerror = () => reject(new Error("Could not load the web reader observer"));
+        doc.head.append(observer);
+    };
+    readerFrame.src = "../web/index.html";
+});
+window.observeWebCase = async (testCase, xhtml) => {
+    await readerReady;
+    return readerFrame.contentWindow.observeReaderMarks(testCase, xhtml);
+};
+</script>
+</html>

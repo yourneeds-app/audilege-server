@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Audilege reader comparison</title>
+<iframe id="android" title="Android reader marking scripts" src="/android/app/src/test/js/reader-sync.html"></iframe>
+<iframe id="web" title="Web reader" src="/web/tests/reader-sync.html"></iframe>
+<script>
+"use strict";
+window.addEventListener("load", async () => {
+    let result;
+    try {
+        const inputs = await (await fetch("/inputs")).json();
+        const android = document.getElementById("android").contentWindow;
+        const web = document.getElementById("web").contentWindow;
+        result = {observations: {}};
+        for (const {scenario, xhtml, nativeMarks} of inputs) {
+            result.observations[scenario.id] = {
+                android: await android.observeAndroidCase(scenario, xhtml, nativeMarks),
+                web: await web.observeWebCase(scenario, xhtml)
+            };
+        }
+    } catch (error) {
+        result = {error: error.stack || String(error)};
+    }
+    await fetch("/results", {method: "POST", body: JSON.stringify(result)});
+});
+</script>
+</html>

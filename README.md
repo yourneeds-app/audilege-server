@@ -1,4 +1,4 @@
-# Audilege Server 0.4.41
+# Audilege Server 0.4.42
 
 Der Webreader lädt die Inhaltsübersicht und den geöffneten Abschnitt einzeln. Der Server erstellt die komprimierten Indexdaten bei neuen Ausgaben während des Imports und bei bestehenden Büchern einmalig beim ersten Zugriff nach dem Update.
 
@@ -134,5 +134,7 @@ Der Export liest die paginierte persönliche Hörhistorie und die gespeicherten 
 Python, SQLite und die mitgelieferten Webdateien reichen für Bibliothek, Konten und EPUB-Wiedergabe. Audilege Server stellt die Schnittstellen für Katalog, Downloads, Audiostreams und den Abgleich von Lese- und Hörständen bereit.
 
 Für die Prüfung im Quellordner `python -m unittest discover -s tests -v` verwenden, unter Linux entsprechend `python3`. Für den Audiotest muss FFprobe installiert sein. Die Tests verwenden erfundene Bücher und Konten.
+
+Der Vergleichstest spielt dieselben Zeitmarken im Webreader und in der Android-Markierungslogik durch. [Gemeinsame Mitlesetests](tests/reader_sync/README.md)
 
 [STAlign](https://www.npmjs.com/package/@storyteller-platform/align) · [Ghost Story](https://www.npmjs.com/package/@storyteller-platform/ghost-story) · [Audiobookshelf](https://github.com/advplyr/audiobookshelf) · [Audilege für Android](https://github.com/yourneeds-app/audilege/releases/latest)
