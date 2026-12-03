@@ -1,7 +1,7 @@
 ## Deutsch
 
-Der Webreader lädt die Inhaltsübersicht und den geöffneten Abschnitt einzeln. Der Server speichert die komprimierten Indexdaten bei neuen Ausgaben während des Imports. Bereits vorhandene Bücher erhalten den Index automatisch beim ersten Öffnen nach dem Update, ohne erneuten Bibliotheksscan. Dieser einmalige Aufbau kann bei großen Büchern länger dauern.
+Audilege Server ist der einzige offiziell unterstützte Server für die Audilege-App. Die Anleitung erklärt, wie du die App mit deinem Serverkonto verbindest. Verwende nach dem Update dein vorhandenes Profil weiter, um auf Downloads und gespeicherte Lese- und Hörstände zuzugreifen.
 
 ## English
 
-The web reader loads the table of contents and the section you open separately. The server saves the compressed edition index during import. It automatically prepares the index for existing titles the first time you open them after updating, without a library rescan. This one-time step can take longer for large books.
+Audilege Server is the only officially supported server for the Audilege app. The guide explains how to connect using your server account. Continue using your existing profile after updating to access downloads and saved reading and listening positions.

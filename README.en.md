@@ -1,4 +1,4 @@
-# Audilege Server 0.4.40
+# Audilege Server 0.4.41
 
 The web reader loads the table of contents and the section you open separately. The server prepares compressed index data during import for new titles and on the first request after the update for existing titles.
 
@@ -16,7 +16,7 @@ Alignment jobs show measured progress for the current stage. On Linux, run `sh w
 
 The one-time Audiobookshelf import is under Settings → Audiobookshelf statistics.
 
-Keep ebooks, audiobooks, synchronized read-along editions and subscribed podcasts on your own computer. A profile shares positions between the web reader and Audilege for Android. BookOrbit can be used through a separate app profile.
+Audilege Server is the only officially supported server for the Audilege app. It stores ebooks, audiobooks, synchronized read-along editions and subscribed podcasts on your own computer. Sign in with the same server account to share reading and listening positions between the web reader and Audilege for Android.
 
 ## Upgrade to 0.4.8
 
@@ -44,7 +44,7 @@ On Windows x64, extract the complete release ZIP and open **Start-Audilege.cmd**
 
 On Linux, extract the release archive and run `sh start.sh` with Python 3.10 or later. Install Node.js 24, FFmpeg and FFprobe 7 or later and run `sh worker/install.sh` to set up alignment. Pillow is optional for generating smaller shelf thumbnails.
 
-Open port 8472 at the server’s LAN address in a browser, or enter that address when adding a server profile in the Android app. For internet access, serve it through an HTTPS reverse proxy. Choose the interface language at sign-in or in Settings.
+Open the server’s LAN address on port 8472 in a browser. In the Android app, add a profile using the full Audilege Server address and the same username and password as in the web reader. After an update, continue using your existing profile to access your downloads and saved positions. For internet access, serve Audilege through an HTTPS reverse proxy. Choose the interface language at sign-in or in Settings.
 
 ## Use the library
 

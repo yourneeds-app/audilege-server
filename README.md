@@ -1,4 +1,4 @@
-# Audilege Server 0.4.40
+# Audilege Server 0.4.41
 
 Der Webreader lädt die Inhaltsübersicht und den geöffneten Abschnitt einzeln. Der Server erstellt die komprimierten Indexdaten bei neuen Ausgaben während des Imports und bei bestehenden Büchern einmalig beim ersten Zugriff nach dem Update.
 
@@ -59,7 +59,7 @@ Unter **Speicher & System** lassen sich die Updateprüfung und die optionale Pas
 
 Der gewählte Medienordner enthält **Ebooks**, **Audiobooks**, **Podcasts** und **Readaloud**. Neue abgeschlossene Abgleiche exportiert der Scanner als EPUB nach Readaloud. Die Entscheidung über die verwalteten Originale steht unter **Speicher & System**. Der Papierkorb behält sie zur Wiederherstellung. Bei angehaltenem Server erstellt `AudilegeServer.exe --backup ZIELORDNER` eine Sicherung mit Prüfsummen. `--restore SICHERUNG` prüft sie vor der Wiederherstellung und bewahrt den vorherigen Bestand separat. Auf Linux stehen dieselben Optionen über `python3 server.py` zur Verfügung. Ein externer Medienordner und separat eingerichtete Zugangsdaten werden auf dem jeweiligen System gesichert.
 
-Eine eigene Bibliothek auf dem Mini-PC für die Audilege-App und den Browser. Der Server verwaltet Medien, Konten, Hörstände und Importhistorie in einem lokalen Datenordner. Ein BookOrbit-Konto ist für diesen Server optional. Bestehende BookOrbit-Profile können parallel in der App genutzt werden.
+Audilege Server ist der einzige offiziell unterstützte Server für die Audilege-App. Er verwaltet Medien, Konten, Lesestände, Hörstände und Importhistorie in seinem lokalen Datenordner. App und Webreader greifen mit demselben Serverkonto auf die Bibliothek zu.
 
 ## Starten
 
@@ -70,7 +70,7 @@ Eine eigene Bibliothek auf dem Mini-PC für die Audilege-App und den Browser. De
 
 Die Startdateien stellen die Bibliothek im Heimnetz auf Port **8472** bereit. Am Mini-PC lautet die Adresse `http://localhost:8472`. Auf anderen Geräten die lokale IP-Adresse des Mini-PCs mit demselben Port verwenden. Für Zugriffe über das Internet einen HTTPS-Reverse-Proxy vor den Server setzen. Der direkte Programmaufruf ohne Startdatei bindet an die Loopback-Adresse.
 
-**Android verbinden.** Unter **Profil → Profil hinzufügen → Mit BookOrbit-Konto anmelden** die Adresse dieses Mini-PCs sowie dessen Audilege-Benutzernamen und Passwort eingeben. Für eine lokale HTTP-Adresse den Heimnetz-Zugriff im Profil erlauben. Im Browser und in der App dasselbe Serverkonto verwenden. Beim Pausieren und während der Wiedergabe speichert der Browser Ausgabe, Abschnitt, Textstelle und Hörposition. Im laufenden Player auf dem anderen Gerät den Titel neu öffnen, um einen neueren Hörstand zu laden.
+**Android verbinden.** Unter **Profil → Profil hinzufügen** die vollständige Adresse deines Audilege Servers eingeben. Mit demselben Benutzernamen und Passwort anmelden wie im Webreader. Für eine lokale HTTP-Adresse den Heimnetz-Zugriff im Profil erlauben. Nach einem Update das vorhandene Profil weiterverwenden. So bleiben die heruntergeladenen Titel und ihre Lese- und Hörstände zugeordnet. Beim Pausieren und während der Wiedergabe speichert der Browser Ausgabe, Abschnitt, Textstelle und Hörposition. Im laufenden Player auf dem anderen Gerät den Titel neu öffnen, um einen neueren Hörstand zu laden.
 
 **Datenordner.** Windows nutzt `%LOCALAPPDATA%\AudilegeServer`, Linux standardmäßig `~/.local/share/AudilegeServer`. Mit `--data` lässt sich ein anderer Pfad angeben. Für eine vollständige Sicherung den Server beenden und den gesamten Datenordner kopieren. Mit `--add-user` ein weiteres Konto anlegen. Die Medienbibliothek ist gemeinsam, Hörstände und Hörhistorie gehören jeweils zum angemeldeten Konto.
 
@@ -131,7 +131,7 @@ Der Export liest die paginierte persönliche Hörhistorie und die gespeicherten 
 
 ## Betrieb und Kompatibilität
 
-Die Weboberfläche verwendet das Wortzeichen und App-Symbol des Audilege-Players. Python, SQLite und die lokalen Webdateien reichen für Bibliothek, Konten und EPUB-Wiedergabe. Android-Katalog, Hörstände, Sitzungen und Audio-Bereichsanfragen verwenden die vom Audilege-Client benötigten BookOrbit-kompatiblen Endpunkte. Zum Vergleich wurde auch der bereitgestellte BookOrbit-3.10.0-Quellstand herangezogen. BookOrbit läuft eigenständig weiter, wenn es als separates Profil eingerichtet ist.
+Python, SQLite und die mitgelieferten Webdateien reichen für Bibliothek, Konten und EPUB-Wiedergabe. Audilege Server stellt die Schnittstellen für Katalog, Downloads, Audiostreams und den Abgleich von Lese- und Hörständen bereit.
 
 Für die Prüfung im Quellordner `python -m unittest discover -s tests -v` verwenden, unter Linux entsprechend `python3`. Für den Audiotest muss FFprobe installiert sein. Die Tests verwenden erfundene Bücher und Konten.
 
