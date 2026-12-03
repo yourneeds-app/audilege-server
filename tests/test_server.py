@@ -1,4 +1,5 @@
 import gzip
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import io
 import json
@@ -20,7 +21,7 @@ from abs_history import fetch_history
 from books import normalize_epub_xml
 from library import Library
 import reader_index
-from server import Handler, ThreadingHTTPServer
+from server import Handler, ThreadingHTTPServer, browser_bundle
 
 
 def epub(audio=False):
@@ -39,6 +40,13 @@ def epub(audio=False):
 
 
 class StreamTest(unittest.TestCase):
+    def test_browser_ships_canonical_read_along_core(self):
+        # Source: yourneeds-app/audilege v0.4.68, app/src/main/assets/reader-sync-core.js
+        core = (Path(__file__).resolve().parents[1] / "web/reader-sync-core.js").read_bytes()
+        self.assertEqual(hashlib.sha256(core).hexdigest(),
+                         "4f336bce946ac1706ba99076ea4649b462ee88434da86f779cff72dc420d2760")
+        self.assertEqual(browser_bundle().count(core), 1)
+
     def test_legacy_entities_preserve_cdata_comments_and_original_encoding(self):
         source="<r><!-- &nbsp; --><![CDATA[&nbsp;]]>&nbsp;&ndash;&amp;&unknown;</r>"
         encoded=b"\xfe\xff"+source.encode("utf-16-be")

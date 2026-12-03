@@ -240,7 +240,7 @@ function speakPassage(){
         const unit=$("mode").value;
         if(unit==="word")mark(base+at+e.charIndex,e.charLength||text.slice(e.charIndex).match(/^\S+/)?.[0].length||1);
         if(unit==="phrase"){
-          const [from,to]=audilegePhraseBounds(text,0,text.length,e.charIndex);
+          const [from,to]=AudilegeReadAlong.phraseBounds(text,0,text.length,e.charIndex,[]);
           mark(base+at+from,to-from);
         }
       };

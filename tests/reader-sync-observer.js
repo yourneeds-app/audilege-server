@@ -74,18 +74,32 @@ function observeReaderMarks({cues: fixtureCues, checks, sentences, delayMs=0}, x
         });
     }
 
-    const wordMarks = replay("word", () => {
+    function observeWord() {
         if (root.querySelector(".phraseCurrent") || CSS.highlights?.get("audilege-phrase")?.size)
             throw Error("A phrase remains marked in word mode");
         const ids = underlinedRuns().map(node =>
             node.parentElement.closest("[data-anchor]")?.dataset.anchor
         ).filter(Boolean).map(fragment).filter(id => wordIds.has(id));
         return {word: markedAnchor(), words: [...new Set(ids)]};
-    });
-    const phraseMarks = replay("phrase", () => {
+    }
+    function observePhrase() {
         const text = underlinedRuns().map(node => node.textContent).join("");
         return {phrase: markedAnchor(), text: text.trim()};
-    });
+    }
+    function observeModes() {
+        const words = replay("word", observeWord);
+        const phrases = replay("phrase", observePhrase);
+        return words.map((word, i) => ({...word, ...phrases[i]}));
+    }
+    const observed = observeModes();
+    const original = currentPassage;
+    activeSection.tokens = original.runs.map(run => [run.text, run.anchor, run.sentence]);
+    currentPassage = null;
+    renderText();
+    if (JSON.stringify(observeModes()) !== JSON.stringify(observed))
+        throw Error("Indexed plain text yields different highlights from the EPUB chapter");
+    currentPassage = original;
+    renderPassage(root, original, false);
     const marks = ".current, .phraseCurrent";
     readerMode = "listen";
     syncMode(0);
@@ -96,5 +110,5 @@ function observeReaderMarks({cues: fixtureCues, checks, sentences, delayMs=0}, x
     currentPassage = chapterModel(xhtml, path);
     renderPassage(root, currentPassage, false);
     if (previous.some(span => span.matches(marks))) throw Error("Previous chapter retains a read-along mark");
-    return wordMarks.map((mark, i) => ({...mark, ...phraseMarks[i]}));
+    return observed;
 }

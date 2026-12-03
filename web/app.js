@@ -490,17 +490,16 @@ async function closeReader(){
   await saved;
 }
 function renderText(){
-  const node=$("text"),s=section();highlight(-1);node.replaceChildren();node.lang=publication.language;
-  anchorNodes=new Map();sentenceNodes=new Map();
-  for(const [text,anchor,sentence] of s.tokens){
-    if(!anchor&&!sentence&&text==="\n"){node.append(el("br"));continue;}
-    if(!anchor&&!sentence){node.append(document.createTextNode(text));continue;}
-    const span=el("span",text);span.dataset.anchor=anchor;span.dataset.sentence=sentence;node.append(span);
-    for(const [map,key] of [[anchorNodes,anchor],[sentenceNodes,sentence]])if(key){
-      if(!map.has(key))map.set(key,[]);map.get(key).push(span);
-    }
+  // The server's plain-text index also retains word and sentence anchors.
+  const children=[],anchors=new Map();
+  let content="";
+  for(const [text,anchor,sentence] of section().tokens){
+    if(anchor&&!anchors.has(anchor))anchors.set(anchor,content.length);
+    children.push({text,anchor,sentence,start:content.length});
+    content+=text;
+    if(!anchor&&!sentence&&text==="\n")children.push({tag:"br",children:[]});
   }
-  highlight();
+  renderPassage($("text"),{tree:{children},content,anchors},false);
 }
 function updateMarkOptions(){
   const s=section();
@@ -511,10 +510,20 @@ function updateMarkOptions(){
   $("modeWrap").hidden=!hasTimedWords;
 }
 let highlightedCueIndex=-1;
+const readAlongTimelines=new WeakMap();
+function readAlongTimeline(){
+  let timeline=readAlongTimelines.get(cues);
+  if(!timeline){
+    const rows=cues.map(c=>[c.anchor,c.path,Math.round(c.begin*1000),Math.round(c.end*1000)]);
+    timeline=AudilegeReadAlong.createTimeline(rows);
+    readAlongTimelines.set(cues,timeline);
+  }
+  return timeline;
+}
 function markingCueIndex(){
   if(readerMode!=="along")return -1;
-  const targetMs=Math.round((pendingSeek??media.currentTime)*1000)-Number(prefs.markDelay);
-  return readAlongCueAt(cues,cueIndex,targetMs,$("mode").value==="phrase"?1500:150);
+  const positionMs=Math.round((pendingSeek??media.currentTime)*1000);
+  return readAlongTimeline().cueAt(cueIndex,positionMs,Number(prefs.markDelay),$("mode").value);
 }
 function highlight(index=markingCueIndex()){
   highlightedCueIndex=index;

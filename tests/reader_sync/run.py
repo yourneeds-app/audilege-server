@@ -1,4 +1,4 @@
-"""Compare Audilege's native Android timing and both readers' visible highlights."""
+"""Compare the shared timing core and both readers' visible highlights."""
 import argparse
 from functools import partial
 from html import escape
@@ -34,7 +34,7 @@ def original_xhtml(sentences):
             'lang="de"><head><title>Test</title></head><body>' + "".join(paragraphs) + "</body></html>")
 
 
-def android_observations(project, args, output):
+def android_playback_samples(project, args, output):
     gradle = args.gradle or shutil.which("gradle")
     if not gradle:
         raise RuntimeError("Gradle 8.14 is required. Set --gradle to the executable.")
@@ -101,7 +101,7 @@ def browser_observations(project, binary, inputs, profile):
     files = [("/web/tests/", SERVER / "tests", ("reader-sync.html", "reader-sync-observer.js")),
              ("/web/web/", SERVER / "web", ("index.html", "*.css", "*.webp")),
              ("/android/app/src/test/js/", project / "app/src/test/js", ("reader-sync.html",)),
-             ("/android/app/src/main/assets/", project / "app/src/main/assets", ("reader-phrases.js", "reader-highlight.js"))]
+             ("/android/app/src/main/assets/", project / "app/src/main/assets", ("reader-sync-core.js", "reader-highlight.js"))]
     for prefix, directory, patterns in files:
         for pattern in patterns:
             for path in directory.glob(pattern):
@@ -154,18 +154,21 @@ def main():
     parser.add_argument("--browser", help="Path to installed Edge, Chrome or Chromium")
     args = parser.parse_args()
     project = args.android.resolve()
+    canonical = project / "app/src/main/assets/reader-sync-core.js"
+    if canonical.read_bytes() != (SERVER / "web/reader-sync-core.js").read_bytes():
+        parser.exit(1, "The server copy of reader-sync-core.js differs from the canonical Android asset.\n")
     binary = args.browser or next((p for name in ("chromium", "google-chrome", "msedge")
                                     if (p := shutil.which(name))), None)
     if not binary:
         parser.error("Pass --browser with the path to a Chromium browser.")
     fixture = json.loads((project / "app/src/test/resources/reader-sync.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="audilege-sync-") as tmp:
-        native = android_observations(project, args, Path(tmp) / "marks.json")
+        samples = android_playback_samples(project, args, Path(tmp) / "playback.json")
         inputs = []
         for case in fixture["cases"]:
             # Keep expectations outside the browser adapters.
             scenario = {**case, "checks": [{k: check[k] for k in ("at", "from")} for check in case["checks"]]}
-            inputs.append(dict(scenario=scenario, xhtml=original_xhtml(case["sentences"]), nativeMarks=native[case["id"]]))
+            inputs.append(dict(scenario=scenario, xhtml=original_xhtml(case["sentences"]), playback=samples[case["id"]]))
         observed = browser_observations(project, binary, inputs, Path(tmp) / "browser")
     return compare(fixture["cases"], observed)
 

@@ -3,3 +3,4 @@
 *.py text eol=lf
 *.cmd text eol=crlf
 *.webp binary
+web/reader-sync-core.js text eol=lf

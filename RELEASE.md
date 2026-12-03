@@ -1,7 +1,7 @@
 ## Deutsch
 
-Beim Mitlesen wechselt die Markierung zur gesprochenen Stelle. Unter **Aa → Zeitversatz der Markierung** kannst du Wörter und Sinnabschnitte bis zu 1,5 Sekunden früher oder später anzeigen lassen. Wenn die Wiedergabe in den nächsten Sinnabschnitt wechselt, entfernt der Webreader die Unterstreichung am vorherigen Abschnitt. Die Navigation zu den Buchdetails und zwischen den Wiedergabemodi bleibt beim Scrollen oben erreichbar.
+Der Webreader und Audilege für Android ab 0.4.68 nutzen beim Mitlesen denselben JavaScript-Kern. Er ordnet die Hörposition dem Wort und dem Sinnabschnitt zu, berücksichtigt kurze Wörter ohne eigene Zeitmarke und verwendet deinen eingestellten Zeitversatz. Der Kern wird mit dem Server und der Android-App ausgeliefert und arbeitet lokal auf dem jeweiligen Gerät.
 
 ## English
 
-Read-along highlights follow the spoken passage. Under **Aa**, you can move the highlight up to 1.5 seconds earlier or later. When playback moves to the next phrase, the web reader clears the previous underline. The book details button and reading mode controls stay at the top as you scroll.
+The web reader and Audilege for Android 0.4.68 or later use the same JavaScript code to select the spoken word and phrase. It groups short words that have no timing mark and respects your chosen highlight offset. Both the server and the Android app include the core, which runs locally on the reading device.

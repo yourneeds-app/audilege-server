@@ -1,4 +1,4 @@
-# Audilege Server 0.4.42
+# Audilege Server 0.4.43
 
 Der Webreader lädt die Inhaltsübersicht und den geöffneten Abschnitt einzeln. Der Server erstellt die komprimierten Indexdaten bei neuen Ausgaben während des Imports und bei bestehenden Büchern einmalig beim ersten Zugriff nach dem Update.
 

@@ -13,9 +13,9 @@ window.addEventListener("load", async () => {
         const android = document.getElementById("android").contentWindow;
         const web = document.getElementById("web").contentWindow;
         result = {observations: {}};
-        for (const {scenario, xhtml, nativeMarks} of inputs) {
+        for (const {scenario, xhtml, playback} of inputs) {
             result.observations[scenario.id] = {
-                android: await android.observeAndroidCase(scenario, xhtml, nativeMarks),
+                android: await android.observeAndroidCase(scenario, xhtml, playback),
                 web: await web.observeWebCase(scenario, xhtml)
             };
         }

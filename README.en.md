@@ -1,4 +1,4 @@
-# Audilege Server 0.4.42
+# Audilege Server 0.4.43
 
 The web reader loads the table of contents and the section you open separately. The server prepares compressed index data during import for new titles and on the first request after the update for existing titles.
 

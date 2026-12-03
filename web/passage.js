@@ -133,10 +133,11 @@ function renderPassage(root,model,paged) {
     highlight(-1);
     anchorNodes=new Map();sentenceNodes=new Map();
     spokenPassage={model,runs:live,groups:new Map(),timed:cues,pauses:[],marked:null,lastSentence:null};
-    for(let i=1;i<cues.length;i++){
-      const a=cues[i-1],b=cues[i],at=model.anchors.get(b.anchor);
-      if(a.path===b.path&&b.begin-a.end>=.1999&&at!=null)spokenPassage.pauses.push(at);
+    for(const id of readAlongTimeline().pauseAnchors){
+      const offset=model.anchors.get(id);
+      if(offset!=null)spokenPassage.pauses.push(offset);
     }
+    spokenPassage.pauses.sort((a,b)=>a-b);
   }
   function build(item) {
     if(item.text===undefined) {
@@ -191,22 +192,23 @@ function renderPassage(root,model,paged) {
   else {
     spokenPassage.first=root.firstChild;
     spokenPassage.anchors=anchorNodes;
-    // Group unaligned word spans with the nearest timed word in their sentence.
-    // Never invent timestamps or bridge a sentence boundary.
-    const timed=new Set(cues.map(c=>c.anchor));
-    for(const group of sentenceNodes.values()){
-      let previous=null;const prefix=[];
-      for(const span of group){
-        const key=span.dataset.anchor;
-        if(timed.has(key)){previous=key;if(prefix.length)anchorNodes.get(key).push(...prefix.splice(0));}
-        else if(key!==span.dataset.sentence && span.textContent.trim()){
-          if(previous)anchorNodes.get(previous).push(span);else prefix.push(span);
-        }
-      }
-    }
+    groupReadAlongWords();
     highlight();
   }
   paintReaderNotes();
+}
+function groupReadAlongWords(){
+  const timed=readAlongTimeline().timedAnchors;
+  for(const [sentence,group] of sentenceNodes){
+    if(timed.has(sentence))continue;
+    const words=group.filter(span=>timed.has(span.dataset.anchor) ||
+      (span.dataset.anchor!==sentence && span.textContent.trim()));
+    const ids=words.map(span=>span.dataset.anchor);
+    const owners=AudilegeReadAlong.wordOwners(ids,timed);
+    for(let i=0;i<words.length;i++){
+      if(owners[i] && owners[i]!==ids[i])anchorNodes.get(owners[i]).push(words[i]);
+    }
+  }
 }
 function appendSpan(map,id,span) {
   const existing=map.get(id);
@@ -233,7 +235,7 @@ function phraseRunBoundary(runs,offset){
 }
 function markReadAlongPhrase(anchor){
   const state=spokenPassage;
-  if(!state||state.model!==currentPassage
+  if(!state||(currentPassage && state.model!==currentPassage)
       ||state.timed!==cues||sentenceNodes.has(anchor))return false;
   const text=state.model.content;
   let at=state.model.anchors.get(anchor);
@@ -251,7 +253,7 @@ function markReadAlongPhrase(anchor){
       state.lastSentence=bounds={start:part.index,end:part.index+part.segment.length};
     }
   }
-  const [from,to]=audilegePhraseBounds(text,bounds.start,bounds.end,at,state.pauses);
+  const [from,to]=AudilegeReadAlong.phraseBounds(text,bounds.start,bounds.end,at,state.pauses);
   if(state.marked?.from===from&&state.marked.to===to)return true;
   clearReadAlongPhrase();
   if(from>=to)return false;
