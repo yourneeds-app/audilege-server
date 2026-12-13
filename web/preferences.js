@@ -72,6 +72,10 @@ function compareBooks(a,b){
   }
   if(order==="series"||order==="seriesDesc"){
     const left=String(a.metadata?.series||"").trim(),right=String(b.metadata?.series||"").trim();
+    if(shelfPage==="series"&&facetValue&&order==="seriesDesc"){
+      const av=a.metadata?.volume,bv=b.metadata?.volume;
+      return (av!=null&&av!==""&&bv!=null&&bv!==""?volumeOrder(bv,av):volumeOrder(av,bv))||title;
+    }
     return compareOptional(left,right,order==="series"?1:-1)
       ||(left&&right?volumeOrder(a.metadata?.volume,b.metadata?.volume):0)||title||a.id-b.id;
   }

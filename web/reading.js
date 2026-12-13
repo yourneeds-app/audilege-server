@@ -14,7 +14,10 @@ function configureBook(book=detailBook){
   for(const mode of options){
     const b=el("button",modeLabels[mode]);b.dataset.mode=mode;
     b.onclick=async()=>{try{await changeMode(mode);}catch(e){hint(e);}};modes.append(b);
-    const entry=el("button",modeLabels[mode]);entry.dataset.mode=mode;entry.onclick=()=>openReader(book,true,mode).catch(hint);
+    const restart=book.readingProgress>=100;
+    const label=restart?tr({read:"Von vorn lesen",listen:"Von vorn hören",along:"Von vorn mitlesen"}[mode]):modeLabels[mode];
+    const entry=el("button",label);entry.dataset.mode=mode;
+    entry.onclick=()=>openReader(book,true,mode,false,restart).catch(hint);
     if(mode===preferred)entries.prepend(entry);else entries.append(entry);
   }
   $("reader").querySelector(".more").open=false;$("metaOpen").hidden=!account?.is_admin;

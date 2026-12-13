@@ -111,6 +111,18 @@ main.page:has(#miniPlayer:not([hidden])) {padding-bottom:5.5rem}
 #reader [hidden]:is(#chapterNumber,#listenChapter){display:none}
 .startPage:not([hidden]){display:flex;flex-direction:column}
 .startPage>.shelfTools{display:none}
+@media(max-width:36rem){
+  .globalTools{margin-bottom:.55rem}
+  #shelf .shelfTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+  #shelf .shelfTools select{width:100%;min-width:0}
+  #shelf .filters{grid-column:1/-1;gap:.35rem}
+  #shelf .filters button{flex:1 1 29%;padding:.45rem .4rem;min-height:2.75rem}
+  #shelf .shelfTools .seriesSwitch{justify-content:flex-start;width:fit-content}
+  #shelf .shelfTools .seriesSwitch input{flex:0 0 1.1rem;width:1.1rem;margin:0}
+  #shelf .filters:empty{display:none}
+  #shelf .seriesSwitch{grid-column:1/-1}
+  #shelf.startPage .shelfTools{display:none}
+}
 .startPage>header{order:1;justify-content:flex-end;margin-top:1.25rem}
 .homeFeature{--cover-base:#316961;width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(5rem,26%);gap:1rem;align-items:center;
   color:#fffdf6;text-align:left;border:0;border-radius:1.15rem;padding:clamp(1.1rem,3vw,2.2rem);overflow:hidden;

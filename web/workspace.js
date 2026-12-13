@@ -2,11 +2,21 @@
 function podcastCoverUrl(id,revision){
   return "api/v1/podcasts/"+id+"/cover?size=360&rev="+encodeURIComponent(revision);
 }
+const missingArt=new Set();
 function coverImage(url,classes,fallback){
+  if(missingArt.has(url))return fallback();
   const img=el("img",null,classes);
   img.alt="";img.loading="lazy";img.decoding="async";
   let attempts=0;
   img.onerror=()=>{
+    const status=performance.getEntriesByName(img.src).at(-1)?.responseStatus;
+    if(status===404||status===410){
+      if(/[?&]rev=[^&]+/.test(url)){
+        if(missingArt.size>=512)missingArt.delete(missingArt.values().next().value);
+        missingArt.add(url);
+      }
+      img.replaceWith(fallback());return;
+    }
     if(attempts>=2){img.replaceWith(fallback());return;}
     attempts++;
     setTimeout(()=>{if(img.isConnected)img.src=url;},attempts*1000);
@@ -73,7 +83,7 @@ function renderResume(visible) {
   info.append(el("small",recent?tr(resumeLabel):tr("Zuletzt hinzugefügt")),el("strong",book.title),el("span",creditedAuthors(book).join(", ")));
   const progress=el("progress");progress.max=100;progress.value=book.readingProgress;progress.setAttribute("aria-label",tr("Fortschritt"));
   if(recent)info.append(progress);btn.append(cover(book),info,el("span","→","resumeArrow"));
-  btn.onclick=()=>openReader(book,!!recent).catch(hint);box.append(btn);
+  btn.onclick=()=>(recent?resumeBook(book):openReader(book)).catch(hint);box.append(btn);
 }
 
 let editedUser=null, ownId=0;
@@ -335,9 +345,9 @@ function podcastShelf(shelf,items,term){
     text.append(el("strong",b.title),el("small",title(b)));
     row.append(completedArtwork(b),text);
     if(b.podcast?.published!=null){const d=new Date(b.podcast.published*1000),tag=el("time",d.toLocaleDateString(uiLanguage,{day:"numeric",month:"short",year:"numeric"}));tag.dateTime=d.toISOString();row.append(tag);}
-    row.onclick=()=>openReader(b).catch(hint);feed.append(row);
+    row.dataset.shelfId=b.id;row.onclick=()=>openReader(b).catch(hint);feed.append(row);
   }
-  if(newest.length>10){const more=el("button",allEpisodes?tr("Weniger anzeigen"):tr("Alle Folgen anzeigen"),"textButton");more.onclick=()=>{allEpisodes=!allEpisodes;renderShelf();};feed.append(more);}
+  if(newest.length>10){const more=el("button",allEpisodes?tr("Weniger anzeigen"):tr("Alle Folgen anzeigen"),"textButton");more.onclick=()=>{allEpisodes=!allEpisodes;renderShelf();rememberRoute("shelf",null,null,true);};feed.append(more);}
   shows.append(el("h3",tr("Nach Podcast")));
   if(podcastFilter){const clear=el("button",tr("Alle Podcasts"),"textButton");clear.onclick=()=>{podcastFilter="";allEpisodes=false;renderShelf();rememberRoute("shelf");};shows.append(clear);}
   for(const g of [...groups.values()].sort((a,b)=>a.show.localeCompare(b.show,uiLanguage))){

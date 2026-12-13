@@ -19,6 +19,7 @@ import sqlite3
 import subprocess
 import sys
 import uuid
+import time
 from urllib.parse import parse_qs, unquote, urlsplit
 import xml.etree.ElementTree as ET
 import zipfile
@@ -232,6 +233,62 @@ def companion_choices(db, book):
         if not linked_to(candidate, row[0]):
             suggested = candidate
     return {"choices": choices, "suggested": suggested}
+
+
+def personal_revision(db, owner):
+    return db.execute("SELECT coalesce(max(seq),0) FROM shelf_changes WHERE owner=?", (owner,)).fetchone()[0]
+
+
+def queue_preview(db, owner):
+    return [dict(row) for row in db.execute("""SELECT b.id,b.title FROM player_items i JOIN books b ON b.id=i.book
+        WHERE i.owner=? AND i.kind='queue' AND b.merged_into IS NULL ORDER BY CAST(i.value AS INTEGER),b.id LIMIT 4""", (owner,))]
+
+
+def shelf_changes(db, owner, after):
+    current = personal_revision(db, owner)
+    result = dict(revision=revision(db), personal=current)
+    if after == current:
+        return result
+    changed = db.execute("SELECT book FROM shelf_changes WHERE owner=? AND seq>? LIMIT 25", (owner,after)).fetchall()
+    if not changed or len(changed)>24 or any(not row[0] for row in changed):
+        return dict(result, reload=True)
+    # Return only volatile fields. Preserve cover keys, scanned metadata and pairings.
+    result["changes"] = [{k:book[k] for k in ("id","played","readingProgress","readStatus",
+        "updatedAt","remainingSeconds","resumeMode","resumeChapter")}
+        for row in changed for book in catalog(db,owner,row[0])]
+    result["queuePreview"] = queue_preview(db, owner)
+    return result
+
+
+def query_page(lib,db,owner,roots,data):
+    page = max(0,int(data["pagination"]["page"]))
+    size = max(1,min(1000,int(data["pagination"]["size"])))
+    token = data.get("snapshot")
+    filtered = bool(data.get("filter"))
+    key = (owner, filtered, size, token if isinstance(token,str) else None)
+    rows = None
+    if isinstance(token,str) and token and page:
+        with lib.shelf_lock:
+            saved = lib.shelf_pages.get(key)
+            if saved and saved[0]==token and saved[1]>time.monotonic():
+                rows=saved[2]
+    if rows is None:
+        rows=catalog(db,owner,storage_roots=roots,show_editions=True)
+        if filtered:
+            rows=sorted((b for b in rows if 0<b["readingProgress"]<100),key=lambda b:b["updatedAt"],reverse=True)
+        if token is not None:
+            token=uuid.uuid4().hex
+            if len(rows)>size:
+                with lib.shelf_lock:
+                    now=time.monotonic()
+                    lib.shelf_pages={k:v for k,v in lib.shelf_pages.items() if v[1]>now}
+                    if len(lib.shelf_pages)>=4:
+                        del lib.shelf_pages[min(lib.shelf_pages,key=lambda k:lib.shelf_pages[k][1])]
+                    lib.shelf_pages[(owner,filtered,size,token)]=(token,now+90,rows)
+    result=dict(items=rows[page*size:(page+1)*size],total=len(rows),size=size,sharedQueue=True,sharedBookmarks=True,sharedAnnotations=True)
+    if token is not None:
+        result["snapshot"]=token
+    return result
 
 
 def revision(db):
@@ -649,6 +706,9 @@ class Handler(BaseHTTPRequestHandler):
             if path=="/api/v1/auth/me" and method=="GET":
                 return self.output({"username":db.execute("SELECT name FROM users WHERE id=?",(owner,)).fetchone()[0],"settings":{"timezone":"UTC"}})
             if path=="/web/library/revision" and method=="GET":
+                if param("after") is not None:
+                    db.execute("BEGIN")
+                    return self.output(shelf_changes(db,owner,int(param("after"))))
                 return self.output(revision(db))
             if path=="/web/profile/devices" and method in ("GET","POST"):
                 return self.output(maintenance.devices(db,owner,self.body()["device"] if method=="POST" else None))
@@ -682,8 +742,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("BEGIN")
                 jobs=[dict(r) for r in db.execute("SELECT j.id,j.book,b.title,j.state,j.note,j.started_at,j.phase_at,j.phase_progress FROM jobs j JOIN books b ON j.book=b.id WHERE owner=? ORDER BY j.id DESC LIMIT 12",(owner,))]
                 account=db.execute("SELECT name,is_admin FROM users WHERE id=?",(owner,)).fetchone()
-                return self.output({"books":catalog(db,owner,start=param("view")=="start",storage_roots=self.catalog_roots(),show_editions=True),"queuePreview":[dict(r) for r in db.execute("""SELECT b.id,b.title FROM player_items i JOIN books b ON b.id=i.book
-                    WHERE i.owner=? AND i.kind='queue' AND b.merged_into IS NULL ORDER BY CAST(i.value AS INTEGER),b.id LIMIT 4""",(owner,))],"subscriptions":podcast_subscriptions(db),"jobs":jobs,"account":dict(account),"sources":SOURCES,"revision":revision(db),"version":maintenance.VERSION,
+                return self.output({"books":catalog(db,owner,start=param("view")=="start",storage_roots=self.catalog_roots(),show_editions=True),"personal":personal_revision(db,owner),"queuePreview":queue_preview(db,owner),"subscriptions":podcast_subscriptions(db),"jobs":jobs,"account":dict(account),"sources":SOURCES,"revision":revision(db),"version":maintenance.VERSION,
                     "links":[dict(r) for r in db.execute("SELECT * FROM library_links")]})
             if path=="/web/uploads" and method=="POST":
                 name=str(param("name",""))[:200]
@@ -730,12 +789,7 @@ class Handler(BaseHTTPRequestHandler):
             if path=="/web/statistics" and method=="GET":
                 return self.output(stats(db,owner))
             if path=="/api/v1/books/query" and method=="POST":
-                data=self.body()
-                page,size=max(0,int(data["pagination"]["page"])),max(1,min(1000,int(data["pagination"]["size"])))
-                rows=catalog(db,owner,storage_roots=self.catalog_roots(),show_editions=True)
-                if data.get("filter"):
-                    rows=sorted((b for b in rows if 0<b["readingProgress"]<100),key=lambda b:b["updatedAt"],reverse=True)
-                return self.output(dict(items=rows[page*size:(page+1)*size],total=len(rows),sharedQueue=True,sharedBookmarks=True,sharedAnnotations=True))
+                return self.output(query_page(self.lib,db,owner,self.catalog_roots(),self.body()))
             if path=="/api/v1/dashboard/scrollers/continue-reading" and method=="GET":
                 rows=sorted((b for b in catalog(db,owner) if not b["played"] and 0<b["readingProgress"]<100),key=lambda b:b["updatedAt"],reverse=True)
                 return self.output({"books":rows[:50],"total":len(rows)})

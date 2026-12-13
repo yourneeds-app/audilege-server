@@ -125,6 +125,9 @@ Object.assign(strings, {
   "Die Wiedergabeeinstellungen konnten nicht gespeichert werden.":"Could not save your listening preferences."
 });
 Object.assign(strings,{"Coveransicht":"Cover view","Listenansicht":"List view","Noch {time}":"{time} left","Coverfarben":"Cover colors","Neue Podcastfolgen":"New podcast episodes","Nach oben":"Move up","Nach unten":"Move down","Ans Ende":"Move to end"});
+Object.assign(strings,{"Überall":"Everywhere","Band aufsteigend":"Volume ascending","Band absteigend":"Volume descending",
+  "Gelesen · Hören":"Read · Listening","Gehört · Lesen":"Listened · Reading","Von vorn hören":"Listen again",
+  "Von vorn lesen":"Read again","Von vorn mitlesen":"Read along again"});
 function tr(text){return uiLanguage==="en"&&Object.hasOwn(strings,text)?strings[text]:text;}
 Object.assign(strings,{"Kapitel noch {time}":"Chapter left {time}","Buch noch {time}":"Book left {time}","Sprung rückgängig":"Undo jump"});
 Object.assign(strings,{"Läuft seit {time}":"Running for {time}","Aktuelle Phase seit {time}":"Current stage for {time}"});

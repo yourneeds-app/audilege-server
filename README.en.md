@@ -1,4 +1,6 @@
-# Audilege Server 0.4.43
+# Audilege Server 0.4.44
+
+The open library checks progress every 15 seconds and when you return to its tab. The in-progress filter checks each edition separately. Search within the selected category or switch to Everywhere. Returning to a list preserves expanded books and episodes.
 
 The web reader loads the table of contents and the section you open separately. The server prepares compressed index data during import for new titles and on the first request after the update for existing titles.
 

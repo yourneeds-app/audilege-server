@@ -1,7 +1,7 @@
 ## Deutsch
 
-Der Webreader und Audilege für Android ab 0.4.68 nutzen beim Mitlesen denselben JavaScript-Kern. Er ordnet die Hörposition dem Wort und dem Sinnabschnitt zu, berücksichtigt kurze Wörter ohne eigene Zeitmarke und verwendet deinen eingestellten Zeitversatz. Der Kern wird mit dem Server und der Android-App ausgeliefert und arbeitet lokal auf dem jeweiligen Gerät.
+Die Bibliothek übernimmt Fortschritt, Abschlüsse und Änderungen an „Als Nächstes“ aus anderen Sitzungen. Beim Zurückgehen bleiben lange Listen aufgeklappt. Die Suche lässt sich auf die aktuelle Kategorie eingrenzen. Sprecher sind einzeln verlinkt, Reihen lassen sich nach Band sortieren. „Weiterhören“ startet die Wiedergabe. Die Android-App ab 0.4.73 kann große Kataloge in mehreren Seiten aus demselben Datenstand abrufen.
 
 ## English
 
-The web reader and Audilege for Android 0.4.68 or later use the same JavaScript code to select the spoken word and phrase. It groups short words that have no timing mark and respects your chosen highlight offset. Both the server and the Android app include the core, which runs locally on the reading device.
+The library picks up changes to progress, completions and Up Next from other sessions. Expanded lists stay open when you return. Search by category, open individual narrators and sort series by volume. Continue listening starts playback. Android 0.4.73 can retrieve multiple pages of a large library from one consistent snapshot.

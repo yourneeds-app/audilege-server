@@ -127,6 +127,40 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(downloaded.read("a.xhtml"),repaired)
         self.assertEqual(source.read_bytes(),original)
 
+    def test_user_changes_are_private_incremental_and_preserve_unmodified_shelves(self):
+        b=self.call("/web/books",{"files":[self.upload(epub(True),"test.epub")],"category":"ebook"})["id"]
+        before=self.call("/web/library")
+        f=before["books"][0]["files"][0]["id"]
+        write={"fileId":f,"kind":"narration","percentage":25,"editedAt":"1970-01-01T00:00:00.000Z",
+               "narration":{"seconds":0.25,"sectionIndex":0}}
+        self.call("/api/v1/reading-progress",{"writes":[write]},"PUT")
+        delta=self.call("/web/library/revision?after="+str(before["personal"]))
+        self.assertEqual(delta["revision"],before["revision"])
+        self.assertEqual([(b,25)],[(r["id"],r["readingProgress"]) for r in delta["changes"]])
+        self.assertNotIn("changes",self.call("/web/library/revision?after="+str(delta["personal"])))
+        with self.lib.db() as db:
+            db.execute("INSERT OR IGNORE INTO player_items VALUES(1,?,'queue','1')",(b,))
+            db.execute("INSERT OR IGNORE INTO player_items VALUES(1,?,'played','1')",(b,))
+        latest=self.call("/web/library/revision?after="+str(delta["personal"]))
+        self.assertTrue(latest["changes"][0]["played"])
+        self.assertEqual(latest["queuePreview"][0]["id"],b)
+        self.lib.user("zwei","test-fixture-2")
+        self.token=self.call("/api/v1/auth/login",{"username":"zwei","password":"test-fixture-2"})["accessToken"]
+        self.assertNotIn("changes",self.call("/web/library/revision?after=0"))
+
+    def test_catalog_page_snapshot_is_consistent_and_scoped_to_account(self):
+        for i in range(3):
+            self.call("/web/books",{"files":[self.upload(epub(True),f"fixture{i}.epub")],"category":"ebook"})
+        def query(page,token=""):
+            return self.call("/api/v1/books/query",{"pagination":{"page":page,"size":1},"snapshot":token})
+        first=query(0)
+        with patch("server.catalog",side_effect=AssertionError("Snapshot should already contain the full list")):
+            second=query(1,first["snapshot"])
+        self.assertNotEqual(first["items"][0]["id"],second["items"][0]["id"])
+        self.lib.user("zwei","test-fixture-2")
+        self.token=self.call("/api/v1/auth/login",{"username":"zwei","password":"test-fixture-2"})["accessToken"]
+        self.assertNotEqual(first["snapshot"],query(1,first["snapshot"])["snapshot"])
+
     def test_reader_protocol_ranges_and_conflict(self):
         b=self.call("/web/books",{"files":[self.upload(epub(True),"test.epub")],"category":"ebook"})["id"]
         book=self.call(f"/api/v1/books/{b}");self.assertEqual(book["category"],"audilege")

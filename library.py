@@ -223,6 +223,10 @@ def inherit_companion_cover(db,book,companion):
 class Library:
     def __init__(self, data):
         self.data = Path(data).resolve()
+        # A query token belongs to one account and one immutable list of editions.
+        from threading import Lock
+        self.shelf_lock = Lock()
+        self.shelf_pages = {}
         self.data.mkdir(parents=True,exist_ok=True)
         for d in ("editions","uploads","jobs"):
             (self.data/d).mkdir(exist_ok=True)
@@ -276,6 +280,21 @@ class Library:
             for artwork in db.execute("SELECT feed,image FROM podcast_art WHERE revision=''"):
                 db.execute("UPDATE podcast_art SET revision=? WHERE feed=?",
                            (hashlib.sha256(artwork["image"]).hexdigest(),artwork["feed"]))
+            # Keep only the newest change per account and book, even after a deletion.
+            db.execute("""CREATE TABLE IF NOT EXISTS shelf_changes(
+                seq INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL,
+                book INTEGER NOT NULL, UNIQUE(owner,book))""")
+            db.execute("CREATE INDEX IF NOT EXISTS shelf_by_owner ON shelf_changes(owner,seq)")
+            for table in ("progress", "player_items"):
+                for event, ref in (("INSERT","NEW"),("UPDATE","NEW"),("DELETE","OLD")):
+                    book = f"(SELECT book FROM editions WHERE id={ref}.edition)" if table == "progress" else f"{ref}.book"
+                    condition = "" if table == "progress" else f"WHEN {ref}.kind IN ('played','queue')"
+                    # The outer write may be INSERT OR IGNORE. Explicitly delete first.
+                    db.execute(f"""CREATE TRIGGER IF NOT EXISTS shelf_{table}_{event}
+                        AFTER {event} ON {table} {condition} BEGIN
+                        DELETE FROM shelf_changes WHERE owner={ref}.owner AND book=coalesce({book},0);
+                        INSERT INTO shelf_changes(owner,book) VALUES({ref}.owner,coalesce({book},0));
+                        END""")
             # A routine RSS poll leaves the shelf intact unless the visible feed data changed.
             bump_catalog="""INSERT INTO server_settings VALUES('catalog_revision',lower(hex(randomblob(16))))
                             ON CONFLICT(key) DO UPDATE SET value=excluded.value"""

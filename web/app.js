@@ -34,13 +34,17 @@ function show(id, remember=true){for(const k of ["shelf","reader","statistics","
   message("");updateMiniPlayer();
   if(remember&&id!=="reader") rememberRoute(id);
 }
-async function home(){await leaveReader();show("shelf");await refresh();}
-let refreshSequence=0, lastShelfData="";
+async function home(reuse=false){
+  await leaveReader();show("shelf");
+  if(reuse)renderShelf();else await refresh();
+}
+let refreshSequence=0, lastShelfData="", personalRevision=0, checkingShelf=false;
 async function refresh(initial=false,background=false){
   const sequence=++refreshSequence;
   const preview=initial&&shelfPage==="start";
   const result=await api("web/library"+(preview?"?view=start":""));
   if(sequence!==refreshSequence)return;
+  personalRevision=result.personal||0;
   books=result.books;subscriptions=result.subscriptions;queuePreview=result.queuePreview||[];shelfRevision=JSON.stringify(result.revision);
   account=result.account;sources=result.sources||{};$("accountName").textContent=account.name;$("usersNav").hidden=!account.is_admin;
   libraryLinks=result.links||[];$("versionNav").textContent="Audilege Server "+result.version;
@@ -65,15 +69,23 @@ async function refresh(initial=false,background=false){
   clearTimeout(timer);if(pending.some(j=>["running","waiting"].includes(j.state)))timer=setTimeout(()=>{if(!$("shelf").hidden)refresh(false,true).catch(hint);},3500);
   if(preview)requestAnimationFrame(()=>{if(sequence===refreshSequence)refresh().catch(hint);});
 }
+function filteredEditions(list,group=true){
+  const matching=list.filter(matchesShelfStatus);
+  return group?groupEditions(matching):matching;
+}
 function groupEditions(list){
   const byId=new Map(list.map(b=>[b.id,b]));
   return list.flatMap(book=>{
     const other=byId.get(book.companionId);
     if(book.category==="audio"&&other?.category==="ebook")return [];
-    if(book.category==="ebook"&&other?.category==="audio")
-      return [{...book,primaryEdition:book,shelfArtwork:!book.cover&&other.cover?other:book,
-        shelfFinished:editionFinished(book)||editionFinished(other),
-        shelfProgress:Math.max(book.readingProgress||0,other.readingProgress||0)}];
+    if(book.category==="ebook"&&other?.category==="audio"){
+        const active=[book,other].filter(unfinishedActivityOrPosition).sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""))[0];
+        return [{...book,primaryEdition:active||book,shelfArtwork:active?.cover?active:!book.cover&&other.cover?other:book,
+          editionLabel:active&&editionFinished(other===active?book:other)?
+            tr(active===other?"Gelesen · Hören":"Gehört · Lesen"):"",
+          shelfFinished:!active&&(editionFinished(book)||editionFinished(other)),
+          shelfProgress:active?.readingProgress??Math.max(book.readingProgress||0,other.readingProgress||0)}];
+    }
     return [book];
   });
 }
@@ -88,6 +100,7 @@ function audilegeShelfMode(book){
   return {audio:"listen",ebook:"read",audilege:"along"}[category]||null;
 }
 function editionFinished(book){return book.played||book.readingProgress>=100;}
+function unfinishedActivityOrPosition(book){return !editionFinished(book)&&book.readingProgress>0;}
 function unfinishedActivity(book){
   return Boolean(book.updatedAt) && !book.played && book.readingProgress>0 && book.readingProgress<100;
 }
@@ -102,7 +115,7 @@ function renderShelf(){
   const groups=availableShelfCategories();
   if(category&&!groups.includes(category))category="";
   const matching=books.filter(b=>[b.title,...b.authors.map(a=>a.name),b.metadata?.tags,b.metadata?.series,b.podcast?.show,b.podcast?.creator].join(" ").toLocaleLowerCase().includes(term));
-  const visible=(category?matching.filter(b=>inLibraryCategory(b,category)):groupEditions(matching)).filter(matchesShelfStatus);
+  const visible=filteredEditions(category?matching.filter(b=>inLibraryCategory(b,category)):matching,!category);
   visible.sort(compareBooks);
   renderSidebarCategories(groups);
   renderResume(!term&&!category&&!discovering&&!$("shelfStatus").value);
@@ -139,7 +152,7 @@ function renderShelf(){
     if(k==="podcast"){podcastOverview(shelf,term);continue;}
     const titles=category?visible:visible.filter(b=>b.category===k);
     if(!titles.length)continue;
-    shelf.append(el("h2",categories[k]));
+    if(!category)shelf.append(el("h2",categories[k]));
     const grid=el("div",null,"grid");shelf.append(grid);
     appendBookPage(grid,titles);
   }
@@ -158,6 +171,7 @@ function completedArtwork(book){
 function bookTile(book){
   const tile=el("article",null,"book");
   const button=action("",()=>openReader(book.primaryEdition||book),"bookOpen");
+  button.dataset.shelfId=book.id;
   button.append(completedArtwork(book),el("strong",book.title));
   tile.append(button);
   appendAuthorLinks(tile,book);
@@ -171,17 +185,52 @@ function bookTile(book){
     location.title=location.textContent;tile.append(location);
   }
   const progress=book.shelfProgress??book.readingProgress;
-  if(progress>0&&!(book.shelfFinished??editionFinished(book)))tile.append(el("small",Math.round(progress)+" %"));
+  if(progress>0&&!(book.shelfFinished??editionFinished(book)))tile.append(el("small",(book.editionLabel?book.editionLabel+" · ":"")+Math.round(progress)+" %"));
   return tile;
 }
 $("bookSearch").oninput=renderShelf;
-setInterval(async()=>{
-  if(!account||document.hidden||$("shelf").hidden||document.querySelector("dialog[open]"))return;
+async function checkShelf(){
+  if(!account||document.hidden||$("shelf").hidden||document.querySelector("dialog[open]")||checkingShelf)return;
+  checkingShelf=true;
+  const sequence=refreshSequence;
   try{
-    const revision=await api("web/library/revision");
-    if(JSON.stringify(revision)!==shelfRevision)await refresh(false,true);
-  }catch(e){hint(e);}
-},15000);
+    const delta=await api("web/library/revision?after="+personalRevision);
+    if(sequence!==refreshSequence||$("shelf").hidden||!account)return;
+    if(delta.reload||JSON.stringify(delta.revision)!==shelfRevision)return await refresh(false,true);
+    if(delta.personal===personalRevision)return;
+    const changes=new Map(delta.changes.map(b=>[b.id,b]));
+    const position=captureShelfPosition();
+    for(const book of books){
+      const update=changes.get(book.id);
+      if(update)Object.assign(book,update);
+    }
+    queuePreview=delta.queuePreview;personalRevision=delta.personal;
+    lastShelfData=JSON.stringify([books,subscriptions,libraryLinks,queuePreview]);
+    renderShelf();restoreShelfPosition(position);
+  }catch(e){hint(e);}finally{checkingShelf=false;}
+}
+setInterval(checkShelf,15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkShelf();});
+window.addEventListener("online",checkShelf);
+function captureShelfPosition(){
+  const anchor=[...$("books").querySelectorAll("[data-shelf-id]")].find(b=>b.getBoundingClientRect().bottom>0);
+  return {y:scrollY,id:anchor?.dataset.shelfId,top:anchor?.getBoundingClientRect().top};
+}
+function restoreShelfPosition(position){
+  if(!position)return;
+  const anchor=position.id&&$("books").querySelector('[data-shelf-id="'+CSS.escape(position.id)+'"]');
+  scrollTo({top:anchor?scrollY+anchor.getBoundingClientRect().top-position.top:position.y,behavior:"instant"});
+}
+document.addEventListener("click",()=>{
+  if(!$("shelf").hidden && history.state?.audilege?.view==="shelf")
+    history.replaceState({...history.state,shelfPosition:captureShelfPosition()},"");
+},true);
+async function resumeBook(book){
+  await openReader(book,true);
+  if(current?.id===book.id&&playerVisible()&&readerMode==="listen"&&media.paused){
+    try{await media.play();}catch(e){if(e.name!=="NotAllowedError")throw e;revealDock();$("audioPlay").focus();}
+  }
+}
 function imports(b=null,editions={choices:[],suggested:null}){
   convertBook=b;$("importForm").reset();$("importStatus").textContent="";$("importGo").disabled=false;
   $("rssOption").hidden=!account?.is_admin;resetFeed();
@@ -660,11 +709,11 @@ function displayBook(book,active,remember=true){
   show("reader");
   if(remember)rememberRoute("reader",book.id,active?readerMode:null);
 }
-async function openReader(book,resume=false,requestedMode=null,background=false){
+async function openReader(book,resume=false,requestedMode=null,background=false,restart=false){
   if(!resume){
     await leaveReader();displayBook(book,false);return;
   }
-  if(publication&&!loading&&current?.id===book.id){
+  if(!restart&&publication&&!loading&&current?.id===book.id){
     displayBook(current,true);
     if(requestedMode&&requestedMode!==readerMode)await changeMode(requestedMode);
     else if(!isPaged())syncMode(0);
@@ -679,7 +728,9 @@ async function openReader(book,resume=false,requestedMode=null,background=false)
   const knownProgress=fileId?readProgress(fileId).catch(()=>null):null;
   const pub=await api("web/editions/"+book.id+"/manifest");
   if(request!==readerRequest)return;
-  const row=(fileId===pub.fileId?await knownProgress:null)??await readProgress(pub.fileId);
+  const savedRow=(fileId===pub.fileId?await knownProgress:null)??await readProgress(pub.fileId);
+  const row=restart&&savedRow.percentage>=100?
+    {...savedRow,percentage:0,text:{},narration:{sectionIndex:0,percentage:0,seconds:0}}:savedRow;
   if(request!==readerRequest)return;
   const recentText=row.text.updatedAt && (!row.narration.updatedAt||row.text.updatedAt>row.narration.updatedAt);
   const lastMode=["read","listen","along"].includes(row.resumeMode)?row.resumeMode:(recentText?"read":"along");
@@ -717,13 +768,17 @@ async function openReader(book,resume=false,requestedMode=null,background=false)
 setInterval(()=>{if(!media.paused){queueProgress();recordListening();segmentStart=Date.now();}},5000);
 document.addEventListener("visibilitychange",()=>{if(document.hidden){queueProgress();recordListening();if(!media.paused)segmentStart=Date.now();}});
 $("back").onclick=()=>{
+  if(playerVisible()&&current&&history.state?.priorDetail!==current.id){
+    displayBook(current,false,false);
+    rememberRoute("reader",current.id,null,true);return;
+  }
   if(history.state?.audilegeDepth>0){history.back();return;}
   (playerVisible()&&current?openReader(current):home()).catch(hint);
 };
 $("miniTitle").onclick=()=>{if(current)openReader(current,true).catch(hint);};
 $("miniPlay").onclick=()=>{if(media.paused)media.play().catch(hint);else media.pause();};
 for(const event of ["play","pause"])media.addEventListener(event,updateMiniPlayer);
-function resetShelf(){shelfPage="library";facetValue="";category="";discovering=false;podcastFilter="";allEpisodes=false;$("bookSearch").value="";$("shelfStatus").value="";}
+function resetShelf(){searchAll=false;shelfPage="library";facetValue="";category="";discovering=false;podcastFilter="";allEpisodes=false;$("bookSearch").value="";$("shelfStatus").value="";}
 $("libraryNav").onclick=()=>{resetShelf();home().catch(hint);};
 $("folderBack").onclick=()=>{
   if(history.state?.audilegeDepth>0){history.back();return;}
@@ -734,7 +789,7 @@ document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("di
 let restoringRoute=false;
 function shelfRoute(){
   return {shelfPage,facetValue,category,discovering,podcastFilter,allEpisodes,
-    query:$("bookSearch").value,status:$("shelfStatus").value};
+    query:$("bookSearch").value,status:$("shelfStatus").value,searchAll,pages:shelfPages};
 }
 function rememberRoute(view,book=null,mode=null,replace=false){
   if(restoringRoute||$("shell").hidden)return;
@@ -743,9 +798,12 @@ function rememberRoute(view,book=null,mode=null,replace=false){
   const depth=history.state?.audilegeDepth||0;
   const url=new URL(location.href);if(view==="queueView")url.hash="up-next";else if(url.hash==="#up-next")url.hash="";
   if(replace||!history.state?.audilege)history.replaceState({audilege:route,audilegeDepth:depth},"",url);
-  else history.pushState({audilege:route,audilegeDepth:depth+1},"",url);
+  else {
+    const prev=history.state?.audilege;
+    history.pushState({audilege:route,audilegeDepth:depth+1,priorDetail:prev?.view==="reader"&&!prev.mode?prev.book:null},"",url);
+  }
 }
-async function restoreRoute(route){
+async function restoreRoute(route,reuse=false){
   if(!route)return;
   restoringRoute=true;
   try{
@@ -753,6 +811,7 @@ async function restoreRoute(route){
     resetShelf();
     shelfPage=saved.shelfPage||"start";facetValue=saved.facetValue||"";category=saved.category||"";
     discovering=Boolean(saved.discovering);podcastFilter=saved.podcastFilter||"";allEpisodes=Boolean(saved.allEpisodes);
+    searchAll=Boolean(saved.searchAll);shelfPages=saved.pages||{};pageScope=null;
     $("bookSearch").value=saved.query||"";$("shelfStatus").value=saved.status||"";
     switch(route.view){
       case "reader": {
@@ -765,7 +824,10 @@ async function restoreRoute(route){
       case "users":if(account.is_admin)await listUsers();else await home();break;
       case "settingsView":await leaveReader();show("settingsView");break;
       case "profileView":await openProfileView();break;
-      default:await home();
+      default:
+        await home(reuse);
+        if(route.view==="shelf")restoreShelfPosition(history.state?.shelfPosition);
+
     }
   }finally{restoringRoute=false;}
 }
@@ -774,7 +836,7 @@ async function enter(){
   const route=location.hash==="#up-next"?{view:"queueView"}:history.state?.audilege;
   await refresh(!route||(route.view==="shelf"&&route.shelf?.shelfPage==="start"));
   $("loginView").hidden=true;$("shell").hidden=false;
-  if(route)await restoreRoute(route);else rememberRoute("shelf");
+  if(route)await restoreRoute(route,true);else rememberRoute("shelf");
   await retryPositions();
 }
 $("loginForm").onsubmit=async e=>{e.preventDefault();try{await api("web/login","POST",Object.fromEntries(new FormData(e.target)));e.target.reset();$("loginError").textContent="";await enter();}catch(e){$("loginError").textContent=e.message;}};

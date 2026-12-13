@@ -1,4 +1,6 @@
-# Audilege Server 0.4.43
+# Audilege Server 0.4.44
+
+Eine geöffnete Bibliothek prüft den persönlichen Hör- und Lesestand alle 15 Sekunden und bei der Rückkehr zum Tab. „Angefangen“ berücksichtigt jede Ausgabe einzeln. Bei einer Suche kannst du zwischen der gewählten Kategorie und „Überall“ wechseln. Beim Zurückgehen bleiben eingeblendete Titel und Podcastfolgen erhalten.
 
 Der Webreader lädt die Inhaltsübersicht und den geöffneten Abschnitt einzeln. Der Server erstellt die komprimierten Indexdaten bei neuen Ausgaben während des Imports und bei bestehenden Büchern einmalig beim ersten Zugriff nach dem Update.
 
