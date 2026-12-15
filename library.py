@@ -21,7 +21,7 @@ import linked_media
 import maintenance
 import reader_index
 from contextlib import contextmanager, closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import Event, Thread
 
@@ -100,6 +100,16 @@ def get_progress(db, owner, file):
     return data
 
 
+def progress_stamp(previous):
+    """The timestamp is also the compare-and-swap token, even on a coarse or adjusted clock."""
+    stamp = now()
+    if previous:
+        before = datetime.fromisoformat(previous.replace("Z", "+00:00"))
+        if datetime.fromisoformat(stamp.replace("Z", "+00:00")) <= before:
+            return (before + timedelta(microseconds=1)).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    return stamp
+
+
 def save_progress(db, owner, entry):
     file = int(entry["fileId"])
     if not db.execute("SELECT 1 FROM editions WHERE id=?", (file,)).fetchone():
@@ -112,13 +122,29 @@ def save_progress(db, owner, entry):
         if kind not in ("narration","text"):
             raise ValueError("Unbekannte Leseart.")
         percent = number(entry["percentage"],100)
-        stamp = now()
+        if kind == "narration":
+            seconds = entry.get("narration", {}).get("seconds")
+            if seconds is not None:
+                number(seconds, 10**8)
+            at_start = seconds == 0 or (seconds is None and percent == 0)
+            # A decoder can report zero while preparing. A deliberate seek still needs
+            # the exact revision above, so it cannot overwrite another device's edit.
+            if at_start and entry.get("explicitSeek") is not True and (
+                    row.get("explicitSeek") or row["percentage"] or row["narration"].get("seconds")
+                    or row["narration"].get("percentage")):
+                return dict(fileId=file,status="superseded",progress=row)
+        stamp = progress_stamp(saved)
+        row.pop("explicitSeek", None)
+        if kind == "narration" and at_start and entry.get("explicitSeek") is True:
+            row["explicitSeek"] = True
         if kind=="text":
             offset=entry.get("text",{}).get("webOffset")
             if offset is not None and (type(offset) is not int or not 0<=offset<=50_000_000):
                 raise ValueError("Ungültige Textposition.")
             row["text"]["webOffset"]=offset
         for group in ("narration","text","kobo"):
+            if group == "narration" and kind == "text":
+                continue  # Older readers echo their last audio snapshot with the new page.
             for key in row[group]:
                 if key not in ("updatedAt","percentage") and key in entry.get(group,{}):
                     row[group][key] = entry[group][key]

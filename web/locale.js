@@ -117,6 +117,7 @@ Object.assign(strings,{"Zuletzt gelesen":"Last read","Zuletzt gehört":"Last lis
   "Auch angefangen":"Also in progress","Neu im Regal":"New on your shelf","Deine Podcasts":"Your podcasts","Kapitel {n}":"Chapter {n}"});
 Object.assign(strings, {
   "Hörverlauf":"Listening history", "Vor dem Sprung":"Before jump",
+  "Audio konnte nicht geladen werden. Mit „Abspielen“ erneut versuchen.":"Audio could not be loaded. Select Play to try again.",
   "Tempo für diese Sendung":"Speed for this show", "Tempo für dieses Buch":"Speed for this book",
   "Hier erscheinen frühere Sprünge und Schlaftimerpositionen.":"Past jumps and sleep timer positions appear here.",
   "Intro dieser Sendung überspringen":"Skip intro for this show", "Sendung":"Show",

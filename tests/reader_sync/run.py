@@ -99,7 +99,7 @@ def browser_observations(project, binary, inputs, profile):
         "/web/web/audilege-ui.js": ("text/javascript", browser_bundle()),
     }
     files = [("/web/tests/", SERVER / "tests", ("reader-sync.html", "reader-sync-observer.js")),
-             ("/web/web/", SERVER / "web", ("index.html", "*.css", "*.webp")),
+             ("/web/web/", SERVER / "web", ("index.html", "*.css", "*.webp", "favicon.ico")),
              ("/android/app/src/test/js/", project / "app/src/test/js", ("reader-sync.html",)),
              ("/android/app/src/main/assets/", project / "app/src/main/assets", ("reader-sync-core.js", "reader-highlight.js"))]
     for prefix, directory, patterns in files:

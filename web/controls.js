@@ -70,14 +70,14 @@ document.addEventListener("keydown",e=>{if(["PageUp","PageDown","ArrowUp","Arrow
 function timerSheet(){
   const box=sheet(tr("Sleep-Timer"));
   for(const [v,label] of [[0,tr("Aus")],[-1,tr("Kapitelende")],[10,"10 min"],[20,"20 min"],[30,"30 min"],[60,"60 min"]]){
-    box.append(tool(label,()=>{clearTimeout(sleepTimer);stopAtChapter=v===-1;if(v>0)sleepTimer=setTimeout(()=>{recordAudioCheckpoint("timer");media.pause();},v*60000);studio.close();}));
+    box.append(tool(label,()=>{clearTimeout(sleepTimer);stopAtChapter=v===-1;if(v>0)sleepTimer=setTimeout(()=>{recordAudioCheckpoint("timer");pauseAudio();},v*60000);studio.close();}));
   }
 }
 async function locate(index,offset,cue=-1,remember=true,time=0,play=false){
   if(remember)rememberJump();
   if(!await setChapter(index,offset))return;
   if(!isPaged()&&cues.length)setCue(cue>=0?Math.min(cue,cues.length-1):cueAtOffset(offset),time,play);
-  dirty=true;await queueProgress();
+  dirty=true;await queueProgress(false,true);
 }
 function findInBook(){
   const box=sheet(tr("Im Buch suchen")),q=input("search"),list=el("div",null,"studioRows");box.append(labelControl(tr("Suchbegriff"),q),tool(tr("Suchen"),async()=>{
@@ -140,6 +140,11 @@ async function queuePage(change){
   try{
     const state=await players(change);
     if(request!==queueRequest||$("queueView").hidden)return;
+    renderQueue(state);
+  }finally{if(request===queueRequest)box.removeAttribute("aria-busy");}
+}
+function renderQueue(state){
+    const box=$("queueRows");
     const rows=state.items.filter(i=>i.kind==="queue");
     queuePreview=rows.slice(0,4).map(i=>({id:i.book,title:i.title}));
     box.replaceChildren();
@@ -159,37 +164,30 @@ async function queuePage(change){
       box.append(row);
     }
     if(!rows.length)box.append(el("p",tr("Die Warteschlange ist leer.")));
-  }finally{if(request===queueRequest)box.removeAttribute("aria-busy");}
 }
-async function finishTitle(playNext){
+async function finishTitle(){
   if(!publication||loading)return;
-  const book=current,wasVisible=playerVisible(),wasAudio=!isPaged(),request=++readerRequest;
+  const book=current,wasVisible=playerVisible(),wasAudio=!isPaged();
+  readerRequest++;
   dirty=true;
   queueProgress(true);
-  // Release the player synchronously before queued pause/ended events can save another position.
+  // Release and navigate before the network response. A late save must not interrupt a new view.
   const saved=closeReader();
-  await saved;
-  if(request!==readerRequest||current)return;
-  let next;
-  if(wasAudio){
-    try{
-      const state=await players({kind:"queue",book:book.id,remove:true});
-      const nextId=state.items.find(item=>item.kind==="queue")?.book;
-      if(playNext)next=books.find(item=>item.id===nextId);
-    }catch(error){hint(error);}
-  }
-  if(request!==readerRequest||current)return;
-  const atPlayer=wasVisible&&playerVisible()&&detailBook?.id===book.id;
-  if(next&&next.category!=="ebook"){
-    await openReader(next,true,"listen",!atPlayer);
-    if(current?.id===next.id)await media.play();
-    return;
-  }
-  if(atPlayer){
+  const finished=books.find(b=>b.id===book.id)||book;
+  Object.assign(finished,{readingProgress:100,readStatus:"finished",remainingSeconds:0});
+  if(wasAudio)queuePreview=queuePreview.filter(item=>item.id!==book.id);
+  if(wasVisible){
     resetShelf();shelfPage="start";
     show("shelf",false);rememberRoute("shelf",null,null,true);
+    renderShelf();
+    scrollTo({top:0,behavior:"instant"});
+  }else if(!$("shelf").hidden){
+    const position=captureShelfPosition();renderShelf();restoreShelfPosition(position);
+  }else if(!$("reader").hidden&&detailBook?.id===book.id){
+    displayBook(finished,false,false);
   }
-  await refresh();
+  await saved;
+  await checkShelf();
 }
 const queueNav=action(tr("Als Nächstes"),()=>queuePage());queueNav.id="upNextNav";$("miniQueue").onclick=()=>queuePage().catch(hint);queueNav.dataset.symbol="☷";queueNav.setAttribute("aria-label",tr("Als Nächstes"));queueNav.title=tr("Als Nächstes");$("statsNav").before(queueNav);
 const options=$("reader").querySelector(".more div");

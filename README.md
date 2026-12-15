@@ -1,4 +1,6 @@
-# Audilege Server 0.4.44
+# Audilege Server 0.4.45
+
+„Weiterhören“ öffnet den Player an der gespeicherten Stelle. Mit Play hörst du weiter. Innerhalb eines Buchs wechseln die Kapitel automatisch. Nach dem letzten Kapitel endet die Wiedergabe. Die übrigen Titel in „Als Nächstes“ bleiben zur Auswahl stehen.
 
 Eine geöffnete Bibliothek prüft den persönlichen Hör- und Lesestand alle 15 Sekunden und bei der Rückkehr zum Tab. „Angefangen“ berücksichtigt jede Ausgabe einzeln. Bei einer Suche kannst du zwischen der gewählten Kategorie und „Überall“ wechseln. Beim Zurückgehen bleiben eingeblendete Titel und Podcastfolgen erhalten.
 
@@ -6,7 +8,7 @@ Der Webreader lädt die Inhaltsübersicht und den geöffneten Abschnitt einzeln.
 
 Unter „Auch angefangen“ kannst du durch bis zu zwölf weitere Titel wischen. „Als Nächstes“ zeigt dieselbe Warteschlange als Liste mit kleinen Covern oder als Coverraster und merkt sich die gewählte Ansicht.
 
-Die Startseite setzt Bücher, Hörbücher, Podcasts und Audilege-Fassungen im zuletzt verwendeten Modus fort. Sie zeigt die persönliche Warteschlange, begonnene Reihen und neue Podcastfolgen. Die Seite „Als Nächstes“ unterstützt auch E-Books. Die Reihenfolge gilt für dasselbe Profil in App und Web. Beim nächsten E-Book endet die automatische Audiowiedergabe. Startkarte und Hörplayer greifen die Farben der jeweiligen Ausgabe auf.
+Die Startseite setzt Bücher, Hörbücher, Podcasts und Audilege-Fassungen im zuletzt verwendeten Modus fort. Sie zeigt die persönliche Warteschlange, begonnene Reihen und neue Podcastfolgen. Die Seite „Als Nächstes“ unterstützt auch E-Books. Die Reihenfolge gilt für dasselbe Profil in App und Web. Startkarte und Hörplayer greifen die Farben der jeweiligen Ausgabe auf.
 
 Im Reader öffnet eine Textauswahl das Wörterbuch, Markierungen und Notizen. Deutsch, Deutsch–Englisch und Englisch–Deutsch sind im Paket enthalten. Der Server schlägt lokal nach. Im Reader lassen sich Notizen bearbeiten und exportieren. Android ab 0.4.55 kann die Textstellen über dasselbe Profil mit dem Webreader teilen. Bei vorhandenen Zeitmarken lässt sich die markierte Stelle auch hören.
 

@@ -156,7 +156,7 @@ function systemChapter(step) {
   }
 }
 if ("mediaSession" in navigator) {
-  const handlers = {play:()=>media.play().catch(hint), pause:()=>media.pause(),
+  const handlers = {play:playAudio, pause:pauseAudio,
     seekbackward:e=>skipAudio(-(e.seekOffset || Number(prefs.back) || 15)),
     seekforward:e=>skipAudio(e.seekOffset || Number(prefs.forward) || 15),
     seekto:e=>seekChapter(e.seekTime), previoustrack:()=>systemChapter(-1), nexttrack:()=>systemChapter(1)};

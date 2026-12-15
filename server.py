@@ -513,7 +513,7 @@ class Handler(BaseHTTPRequestHandler):
         if method!="GET" and self.headers.get("Origin") and urlsplit(self.headers["Origin"]).netloc!=self.headers.get("Host"):
             return self.output({"error":"Fremder Ursprung."},403)
         assets={"/":"index.html","/style.css":"style.css","/interface.css":"interface.css","/app.js":"app.js","/workspace.js":"workspace.js","/reading.js":"reading.js","/audilege.webp":"audilege.webp","/icon.webp":"icon.webp"}
-        for name in ("shell.css","passage.js","dashboard.js","preferences.js","collection.js","studio.js","controls.js","locale.js","collection.css"):
+        for name in ("shell.css","passage.js","dashboard.js","preferences.js","collection.js","studio.js","controls.js","locale.js","collection.css","favicon.ico"):
             assets["/"+name]=name
         if method=="GET" and path=="/audilege-ui.js":
             payload=browser_bundle()
@@ -1105,4 +1105,7 @@ def main():
 
 
 if __name__=="__main__":
+    if sys.platform=="win32":
+        from windows_icon import set_console_icon
+        set_console_icon(ROOT/"web"/"favicon.ico")
     main()

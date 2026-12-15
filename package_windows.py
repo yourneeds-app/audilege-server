@@ -26,7 +26,7 @@ def main():
         work=Path(temp)
         subprocess.run([sys.executable,"-m","PyInstaller","--onefile","--console","--name","AudilegeServer",
                        "--exclude-module","numpy","--exclude-module","tkinter","--exclude-module","PyQt5","--exclude-module","PySide6","--exclude-module","IPython",
-                       "--icon",str(ROOT/"web"/"icon.webp"),"--distpath",str(work/"dist"),"--workpath",str(work/"work"),
+                       "--icon",str(ROOT/"web"/"favicon.ico"),"--distpath",str(work/"dist"),"--workpath",str(work/"work"),
                        "--specpath",str(work),str(ROOT/"server.py")],check=True)
         installer=importlib.metadata.distribution("pyinstaller")
         license=next(p for p in installer.files if str(p).endswith("/licenses/COPYING.txt"))

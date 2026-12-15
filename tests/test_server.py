@@ -178,6 +178,48 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call("/api/v1/dashboard/scrollers/continue-reading")["books"][0]["id"],b)
         self.assertEqual(self.call("/api/v1/books/query",{"pagination":{"page":0,"size":10}})["total"],1)
 
+    def test_zero_on_reconnect_does_not_replace_a_checkpoint_but_an_explicit_restart_can(self):
+        book=self.call("/web/books",{"files":[self.upload(epub(True),"fixture.epub")],"category":"ebook"})["id"]
+        edition=self.call(f"/api/v1/books/{book}")["files"][0]["id"]
+        route="/api/v1/reading-progress"
+        def write(base,seconds,**extras):
+            payload=dict(fileId=edition,kind="narration",resumeMode="listen",editedAt=base,percentage=100*(seconds or 0),
+                         narration=dict(fragment="a.xhtml#w",sectionIndex=0,seconds=seconds),**extras)
+            return self.call(route,{"writes":[payload]},"PUT")["results"][0]
+        saved=write("1970-01-01T00:00:00.000Z",.7)["progress"]
+        personal=self.call("/web/library")["personal"]
+        for value in (0,None):
+            rejected=write(saved["updatedAt"],value)
+            self.assertEqual(rejected["status"],"superseded")
+            self.assertEqual(rejected["progress"],saved)
+        self.assertEqual(self.call("/web/library")["personal"],personal)
+        rewind=write(saved["updatedAt"],.2)["progress"]
+        self.assertEqual(rewind["narration"]["seconds"],.2)
+        self.assertEqual(write(saved["updatedAt"],0,explicitSeek=True)["status"],"superseded")
+        restart=write(rewind["updatedAt"],0,explicitSeek=True)
+        self.assertEqual(restart["status"],"saved")
+        restored=self.call(f"{route}?fileId={edition}")["items"][0]
+        self.assertEqual(restored["narration"]["seconds"],0)
+        self.assertTrue(restored["explicitSeek"])
+        self.assertEqual(write(restored["updatedAt"],0)["progress"],restored)
+        self.assertNotIn("explicitSeek",write(restored["updatedAt"],.1)["progress"])
+
+    def test_same_clock_tick_and_legacy_text_echo_cannot_revert_another_devices_position(self):
+        book=self.call("/web/books",{"files":[self.upload(epub(True),"fixture.epub")],"category":"ebook"})["id"]
+        edition=self.call(f"/api/v1/books/{book}")["files"][0]["id"]
+        route="/api/v1/reading-progress"
+        def put(write):return self.call(route,{"writes":[write]},"PUT")["results"][0]
+        first=dict(fileId=edition,kind="narration",percentage=20,editedAt="1970-01-01T00:00:00.000Z",
+                   narration=dict(fragment="a.xhtml#w",sectionIndex=0,seconds=.2))
+        with patch("library.now",return_value="2026-01-01T00:00:00.000000Z"):
+            base=put(first)["progress"]["updatedAt"]
+            second=put(dict(first,editedAt=base,percentage=55,narration=dict(seconds=.55)))["progress"]
+            self.assertGreater(second["updatedAt"],base)
+            self.assertEqual(put(dict(first,editedAt=base))["status"],"superseded")
+            text=put(dict(first,kind="text",editedAt=second["updatedAt"],text=dict(page=1,webOffset=15)))["progress"]
+            self.assertEqual(text["narration"],second["narration"])
+            self.assertGreater(text["text"]["updatedAt"],text["narration"]["updatedAt"])
+
     def test_android_can_resume_legacy_audio_progress_and_finish(self):
         book=self.call("/web/books",{"files":[self.upload(epub(True),"fixture.epub")],"category":"ebook"})["id"]
         edition=self.call(f"/api/v1/books/{book}")["files"][0]["id"]

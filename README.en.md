@@ -1,4 +1,6 @@
-# Audilege Server 0.4.44
+# Audilege Server 0.4.45
+
+Continue listening opens the player at your saved position. Press Play to resume. Chapters advance automatically within a book. Playback stops at the end of the last chapter, leaving the other titles in Up Next for you to choose.
 
 The open library checks progress every 15 seconds and when you return to its tab. The in-progress filter checks each edition separately. Search within the selected category or switch to Everywhere. Returning to a list preserves expanded books and episodes.
 
@@ -6,7 +8,7 @@ The web reader loads the table of contents and the section you open separately. 
 
 Swipe through up to twelve more titles in progress on Home. Up Next remembers your preferred view and shows covers in both the list and the grid.
 
-Home resumes books, audiobooks, podcasts and read-alongs in the last used mode. It shows your queue, ongoing series and new podcast episodes. Up Next is a separate page that also accepts ebooks. Your profile shares the order between Android and the web. Audio playback stops when the next item is an ebook. The featured title and listening player use the artwork colors of the current edition.
+Home resumes books, audiobooks, podcasts and read-alongs in the last used mode. It shows your queue, ongoing series and new podcast episodes. Up Next is a separate page that also accepts ebooks. Your profile shares the order between Android and the web. The featured title and listening player use the artwork colors of the current edition.
 
 Select text in the web reader to look up a word, highlight a passage or add a note. The included German and bilingual German/English dictionaries work without external queries. Reader tools let you edit and export notes. Signing in to the same profile shares text annotations with Android 0.4.55 or later.
 
