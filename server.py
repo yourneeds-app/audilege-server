@@ -1,5 +1,4 @@
 import argparse
-import base64
 from contextlib import contextmanager
 from datetime import date, datetime
 from getpass import getpass
@@ -27,7 +26,9 @@ import zipfile
 from abs_history import apply_import, identifier, number
 from books import audio_art_path, epub_fields,resource,source_audio_art,xml
 from library import AUDIO, Library, ROOT, TYPES, get_progress, save_progress
-from metadata import SOURCES, fetch_cover, image_type, search
+from metadata import SOURCES, search
+import metadata_editor
+import podcasts
 from podcasts import Subscriptions, import_episode, preview
 from scanner import Inbox, folder_series, shelf_location
 from media_tools import audiobook_title, display_audiobook_title
@@ -91,7 +92,7 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
             match=re.match(r"epubcfi\(/\d+/(\d+)",txt["cfi"] if isinstance(txt.get("cfi"),str) else "")
             if match:chapter=int(match[1])//2
         out.append({"id":b["id"],"title":b["title"],"authors":[{"name":b["author"]}] if b["author"] else [],
-            "category":b["category"],"metadata":json.loads(b["metadata"]),"played":bool(b["played"]),"status":"present","libraryId":1,"readingProgress":pct,
+            "category":b["category"],"metadata":metadata_editor.public_metadata(json.loads(b["metadata"]),json.loads(b["episode_metadata"]) if b["feed"] else None),"played":bool(b["played"]),"status":"present","libraryId":1,"readingProgress":pct,
             "readStatus":"finished" if b["played"] or pct>=100 else "reading" if pct else "unread",
             "addedAt":b["added_at"],"updatedAt":prog.get("updatedAt") or "", "cover":bool(b["cover"] or b["custom_cover"]),
             "coverRevision":f'{b["edition"]}-{b["cover_revision"]}',
@@ -128,8 +129,6 @@ def catalog(db,owner,book_id=None,start=False,storage_roots=None,show_editions=F
             out[-1]["coverRevision"]=b["show_art_revision"] or ""
             out[-1]["covers"]={"audio":b["show_art_revision"]}
         if b["feed"]:
-            local_metadata=out[-1]["metadata"]
-            out[-1]["metadata"]=json.loads(b["episode_metadata"])|local_metadata
             out[-1]["podcast"]={"show":b["show_title"],"creator":b["creator"],"published":b["published"],
                                 "key":hashlib.sha256(b["feed"].encode()).hexdigest(),"subscriptionId":b["subscription"],
                                 "guide":bool(b["episode_guide"])}
@@ -347,7 +346,7 @@ def stats(db,owner):
 
 @lru_cache(maxsize=1)
 def browser_bundle():
-    scripts = ('locale.js', 'reader-sync-core.js', 'app.js', 'reading.js', 'workspace.js', 'passage.js', 'dashboard.js', 'preferences.js', 'collection.js', 'controls.js', 'reader-notes.js', 'studio.js')
+    scripts = ('locale.js', 'reader-sync-core.js', 'app.js', 'reading.js', 'workspace.js', 'passage.js', 'dashboard.js', 'preferences.js', 'collection.js', 'controls.js', 'reader-notes.js', 'studio.js', 'metadata-editor.js')
     return b"\n;\n".join((ROOT/"web"/name).read_bytes() for name in (*scripts, "podcast-guide.js", "player-tools.js", "dictionary.js"))
 
 
@@ -513,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
         if method!="GET" and self.headers.get("Origin") and urlsplit(self.headers["Origin"]).netloc!=self.headers.get("Host"):
             return self.output({"error":"Fremder Ursprung."},403)
         assets={"/":"index.html","/style.css":"style.css","/interface.css":"interface.css","/app.js":"app.js","/workspace.js":"workspace.js","/reading.js":"reading.js","/audilege.webp":"audilege.webp","/icon.webp":"icon.webp"}
-        for name in ("shell.css","passage.js","dashboard.js","preferences.js","collection.js","studio.js","controls.js","locale.js","collection.css","favicon.ico"):
+        for name in ("shell.css","metadata-editor.css","metadata-editor.js","passage.js","dashboard.js","preferences.js","collection.js","studio.js","controls.js","locale.js","collection.css","favicon.ico"):
             assets["/"+name]=name
         if method=="GET" and path=="/audilege-ui.js":
             payload=browser_bundle()
@@ -646,9 +645,30 @@ class Handler(BaseHTTPRequestHandler):
                     return self.output([dict(r) for r in db.execute("""SELECT url AS feed,title,id,checked,error FROM podcast_feeds
                         UNION ALL SELECT feed,max(show_title),NULL,NULL,'' FROM podcast_items WHERE feed NOT IN
                         (SELECT url FROM podcast_feeds) GROUP BY feed ORDER BY title""")])
+                if path=="/web/admin/metadata/history" and method=="GET":
+                    return self.output(metadata_editor.history(db))
+                editor=re.fullmatch(r"/web/admin/metadata/(\d+)/(state|undo|refresh|summary)",path)
+                if editor:
+                    book,op=int(editor[1]),editor[2]
+                    if op=="state" and method=="GET":
+                        return self.output(metadata_editor.state(db,book))
+                    if method!="POST":raise KeyError(path)
+                    payload=self.body()
+                    if op=="summary":
+                        return self.output(metadata_editor.summary(self.lib,db,book))
+                    if op=="refresh":
+                        db.commit()
+                        return self.output(podcasts.refresh_descriptions(self.lib,book))
+                    if op=="undo":
+                        metadata_editor.undo(db,book,int(payload["change"]))
+                        db.commit()
+                        return self.output({"ok":True})
+                    raise KeyError(path)
                 if path=="/web/admin/metadata/search" and method=="POST":
                     d=self.body()
                     db.commit()
+                    if d.get("book"):
+                        return self.output(curation.smart_search(self.lib,int(d["book"]),d["term"],d["sources"]))
                     return self.output(search(d["term"],d["sources"]))
                 meta=re.fullmatch(r"/web/admin/metadata/(\d+)",path)
                 if meta and method=="GET":
@@ -665,37 +685,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.output(result)
                 if meta and method=="POST":
                     data=self.body();book=int(meta[1])
-                    image=None
-                    if data.get("coverUrl") or data.get("coverData"):
-                        db.commit()
-                        image=fetch_cover(data["coverUrl"]) if data.get("coverUrl") else base64.b64decode(data["coverData"],validate=True)
-                        mime=image_type(image)
-                        db.execute("BEGIN IMMEDIATE")
-                        if not db.execute("SELECT is_admin AND enabled FROM users WHERE id=?",(owner,)).fetchone()[0]:
-                            return self.output({"error":"Administratorrechte erforderlich."},403)
-                    row=db.execute("SELECT title,author,metadata FROM books WHERE id=? AND merged_into IS NULL",(book,)).fetchone()
-                    if not row:
-                        raise KeyError("Buch unbekannt.")
-                    fields=json.loads(row["metadata"])
-                    for k in ("title","author","publisher","year","series","volume","narrator","description","isbn","tags","source"):
-                        if k in data and isinstance(data[k],str):
-                            fields[k]=data[k].strip()[:2000]
-                    title=fields.pop("title",row["title"]);author=fields.pop("author",row["author"])
-                    if not title:
-                        raise ValueError("Bitte einen Titel angeben.")
-                    db.execute("UPDATE books SET title=?,author=?,metadata=? WHERE id=?",(title,author,json.dumps(fields,ensure_ascii=False),book))
-                    if image is not None:
-                        if data.get("coverRole") in ("book","audio"):
-                            db.execute("""INSERT INTO role_covers VALUES(?,?,?,?) ON CONFLICT(book,role) DO UPDATE
-                                SET mime=excluded.mime,image=excluded.image WHERE mime IS NOT excluded.mime OR image IS NOT excluded.image""",
-                                (book,data["coverRole"],mime,image))
-                        else:
-                            db.execute("""INSERT INTO book_covers VALUES(?,?,?) ON CONFLICT(book) DO UPDATE
-                                SET mime=excluded.mime,image=excluded.image WHERE mime IS NOT excluded.mime OR image IS NOT excluded.image""",
-                                (book,mime,image))
-                    elif data.get("resetRole") in ("book","audio"):
-                        db.execute("DELETE FROM role_covers WHERE book=? AND role=?",(book,data["resetRole"]))
-                    maintenance.setting(db,"catalog_revision",uuid.uuid4().hex)
+                    metadata_editor.apply(db,owner,book,data)
                     updated=catalog(db,owner,book)[0]
                     db.commit()
                     return self.output({"cover":updated["cover"],"coverRevision":updated["coverRevision"]})

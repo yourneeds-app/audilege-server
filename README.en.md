@@ -1,4 +1,14 @@
-# Audilege Server 0.4.45
+# Audilege Server 0.4.46
+
+## Metadata and podcast episodes
+
+In a title's details, open **Options → Edit metadata**. Choose catalogues and run a search. Combine fields from several results, compare current and proposed values, and preview audiobook and book covers separately. Select **Edit manually** to protect individual fields. Up to ten manual changes per title can be undone in reverse order while the saved state still matches.
+
+**Administration → Metadata & review** shows progress, pending suggestions, applied changes and manual history. Matching accounts for editions, nearby volumes, folder names and previous corrections to names, series and tags. Image checks consider dimensions and shape. FFmpeg adds decoding and contrast checks when available. Ambiguous changes stay pending. Selected catalogues receive queries. When AI is enabled, individual searches also share comparison data about books, catalogue matches and relevant corrections with the configured provider.
+
+**About this episode** shows the feed's paragraphs, links and timestamps. Subscriptions update on feed refresh. Existing standalone imports are checked once per feed after the update. Use **Refresh feed** in the editor for an immediate check. Missing entries retain their existing notes. Protected notes stay in place until you choose **Original feed** to resume automatic updates. Audio stays unchanged.
+
+**Generate AI summary** sends filtered notes to your configured provider on request. Audilege filters typical advertising lines, web links and email addresses. Review the summary before saving. It stays separate and is hidden when the source changes. Android 0.4.78 or later also refreshes notes for existing downloads during library sync.
 
 Continue listening opens the player at your saved position. Press Play to resume. Chapters advance automatically within a book. Playback stops at the end of the last chapter, leaving the other titles in Up Next for you to choose.
 

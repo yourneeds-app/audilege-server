@@ -1,7 +1,11 @@
 """Keep book and audiobook artwork tied to their respective editions."""
+import io
 import json
+import shutil
+import subprocess
 
 from books import audio_art_path, resource, source_audio_art
+from media_tools import front_image_size
 import metadata
 
 
@@ -29,6 +33,8 @@ def sources(db, book, fields):
 def missing(lib, db, book, fields, editions):
     if not editions:
         return set()
+    if not db.execute("SELECT edition FROM books WHERE id=? AND edition IS NOT NULL", (book,)).fetchone():
+        return set()
     current, folder = lib.edition(db, book)
     present = {row[0] for row in db.execute("SELECT role FROM role_covers WHERE book=?", (book,))}
     present.update(row[0] for row in db.execute("""SELECT role FROM scanned_covers WHERE mime IS NOT NULL
@@ -47,7 +53,55 @@ def missing(lib, db, book, fields, editions):
                 ORDER BY e.id DESC""", (book, book))
             if any(source_audio_art(lib.data/"editions"/row[0]) for row in previous):
                 present.add("audio")
-    return editions.keys() - present
+    locks = fields.get("_protected", [])
+    return {role for role in editions.keys() - present if role+"Cover" not in locks}
+
+
+def image_size(image):
+    """Bound the decoder input in pixels as well as compressed bytes."""
+    if metadata.image_type(image) != "image/webp":
+        return front_image_size(io.BytesIO(image))
+    if len(image) < 30:
+        return 0, 0
+    kind = image[12:16]
+    if kind == b"VP8L" and image[20] == 47:
+        bits = int.from_bytes(image[21:25], "little")
+        return (bits & 16383)+1, ((bits >> 14) & 16383)+1
+    if kind == b"VP8X":
+        return int.from_bytes(image[24:27], "little")+1, int.from_bytes(image[27:30], "little")+1
+    if kind == b"VP8 " and image[23:26] == b"\x9d\x01\x2a":
+        return int.from_bytes(image[26:28], "little") & 16383, int.from_bytes(image[28:30], "little") & 16383
+    return 0, 0
+
+
+def assess(image, role):
+    """No uploads. Catch thumbnails, mismatched formats and nearly blank placeholders."""
+    width, height = image_size(image)
+    size = f"{width} × {height} px"
+    if min(width, height) < 96 or width * height > 25_000_000 or max(width,height) > 8192:
+        return False, size + " · Auflösung prüfen"
+    if role == "audio" and not .86 <= width / height <= 1.16:
+        return False, size + " · Kein quadratisches Hörbuchcover"
+    if role == "book" and not .42 <= width / height <= 1.03:
+        return False, size + " · Ungewöhnliches Buchformat"
+    if tool := shutil.which("ffmpeg"):
+        codec = {"image/png":"png","image/jpeg":"mjpeg","image/webp":"webp"}[metadata.image_type(image)]
+        try:
+            data = subprocess.run(
+                [tool,"-nostdin","-v","error","-protocol_whitelist","pipe","-max_pixels","25000000",
+                 "-threads","1","-f","image2pipe","-c:v",codec,"-i","pipe:0","-frames:v","1",
+                 "-filter_threads","1","-vf","scale=32:32","-pix_fmt","gray","-f","rawvideo","pipe:1"],
+                input=image, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=4, check=True,
+                creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)).stdout
+        except (OSError, subprocess.SubprocessError):
+            return False, size + " · Bildprüfung fehlgeschlagen"
+        if len(data) != 1024:
+            return False, size + " · Ungültige Bilddaten"
+        pixels = sorted(data)
+        if pixels[-12] - pixels[12] < 7:
+            return False, size + " · Nahezu einfarbiges Bild"
+        return True, size + " · Format und Kontrast geprüft"
+    return True, size + " · Format geprüft"
 
 
 def candidates(fields, editions, missing_roles, hits, same_work, same_edition, field_key):
@@ -55,7 +109,7 @@ def candidates(fields, editions, missing_roles, hits, same_work, same_edition, f
     ranked = {}
     for index, hit in enumerate(hits):
         role = metadata.cover_role(hit)
-        if role not in missing_roles or not hit.get("image"):
+        if role not in missing_roles or not hit.get("image") or hit.get("coverUsable") is False:
             continue
         try:
             url = metadata.cover_url(hit["image"])
@@ -67,7 +121,7 @@ def candidates(fields, editions, missing_roles, hits, same_work, same_edition, f
             continue
         def agrees(key):
             return bool(local.get(key) and hit.get(key) and field_key(key, local[key]) == field_key(key, hit[key]))
-        if any(local.get(k) and hit.get(k) and not agrees(k) for k in ("series", "volume")):
+        if any(local.get(k) and hit.get(k) and not agrees(k) for k in ("series", "volume", "asin", "narrator")):
             continue
         edition_details = ("narrator", "publisher", "year")
         corroborated = (role == "audio" and agrees("narrator") and (agrees("publisher") or agrees("year"))
@@ -83,7 +137,8 @@ def candidates(fields, editions, missing_roles, hits, same_work, same_edition, f
     for role, options in ranked.items():
         best = max(score for score, _ in options.values())
         winners = [url for url, (score, _) in options.items() if score == best]
-        if len(winners) == 1 and best > 1:
+        if len(winners) == 1 and best > 1 and not any(
+                winners[0] in others for other_role, others in ranked.items() if other_role != role):
             automatic[role] = winners[0]
         for url in winners:
             score, index = options[url]

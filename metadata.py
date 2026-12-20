@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from html import unescape
 from html.parser import HTMLParser
+from http.client import HTTPException
 import json
 import os
 import re
@@ -126,6 +127,8 @@ def query_catalog(source, term):
             tags = [p.get("name") for group in item.get("category_ladders",[]) for p in group.get("ladder",[]) if p.get("name")]
             series = next((s for s in (item.get("series") or []) if s.get("title")), {})
             results.append(dict(title=item.get("title"),author=names("authors"),narrator=names("narrators"),image=(item.get("product_images") or {}).get("500"),
+                                language=item.get("language"),abridgment=item.get("format_type"),runtimeMinutes=item.get("runtime_length_min"),
+                                originalTitle=item.get("original_title"),
                                 asin=item.get("asin"), isbn=item.get("isbn"), coverRole="audio",
                                 series=series.get("title"),volume=series.get("sequence"),year=(item.get("release_date") or "")[:4],
                                 publisher=item.get("publisher_name"),description=item.get("publisher_summary"),tags=", ".join(dict.fromkeys(tags))))
@@ -133,7 +136,7 @@ def query_catalog(source, term):
         for entry in data.get("items",[]):
             item = entry["volumeInfo"]
             results.append(dict(title=item.get("title"), author=", ".join(item.get("authors",[])),publisher=item.get("publisher"),coverRole="book",image=(item.get("imageLinks") or {}).get("thumbnail","").replace("http://","https://",1),
-                                year=(item.get("publishedDate") or "")[:4],description=item.get("description"),
+                                year=(item.get("publishedDate") or "")[:4],description=item.get("description"),language=item.get("language"),
                                 isbn=next((p["identifier"] for p in item.get("industryIdentifiers",[]) if p.get("type")=="ISBN_13"),""),
                                 tags=", ".join(item.get("categories",[]))))
     else:
@@ -147,7 +150,7 @@ def search(term, sources):
     term = term.strip() if isinstance(term,str) else ""
     if not 2 <= len(term) <= 200:
         raise ValueError("Bitte 2 bis 200 Zeichen für die Suche angeben.")
-    if not isinstance(sources,list) or not sources or any(s not in SOURCES for s in sources):
+    if not isinstance(sources,list) or not sources or any(not isinstance(s,str) or s not in SOURCES for s in sources):
         raise ValueError("Bitte mindestens einen verfügbaren Anbieter auswählen.")
     matches,failed = [],[]
     with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
@@ -155,7 +158,7 @@ def search(term, sources):
         for source,job in jobs.items():
             try:
                 matches.extend(job.result())
-            except (OSError,ValueError,KeyError,TypeError):
+            except (OSError,HTTPException,ValueError,KeyError,TypeError,AttributeError):
                 failed.append(SOURCES[source])
     return {"matches":matches, "unavailable":failed}
 

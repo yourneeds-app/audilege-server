@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree as ET
 
+from books import normalize_epub_xml
 from media_tools import command
 from metadata import image_type, plain
 import podcast_guides
@@ -27,6 +28,8 @@ INTERVAL = 15 * 60
 ART_RETRY = 24 * 60 * 60
 ART_REFRESH = 7 * ART_RETRY
 ART_POLICY = "official-show-v1:"
+DESCRIPTION_LIMIT = 8000
+BACKFILL_KEY = "podcast_description_backfill_v1"
 
 # Some mirrored feeds shorten the show title or have several namesakes in Apple Podcasts.
 OFFICIAL_FEEDS = {
@@ -58,12 +61,77 @@ def fetch(url):
         raise ValueError("Der Feed oder die Mediendatei ist vom Server aus nicht erreichbar.") from exc
 
 
+class _ShowNotes(podcast_guides.PlainText):
+    """Keep useful links as plain text. Never resolve a URL relative to a private feed."""
+    def __init__(self, private_urls):
+        super().__init__()
+        self.link = ""
+        self.private_urls = private_urls
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.rsplit(":", 1)[-1]
+        super().handle_starttag(tag, attrs)
+        if tag == "a" and not self.hidden:
+            href = (dict(attrs).get("href") or "").strip()
+            self.link = ""
+            if href and href not in self.private_urls and len(href) <= 2048 and not re.search(r'[\s<>"\\]', href):
+                try:
+                    podcast_guides.origin(href)
+                    self.link = href
+                except ValueError:
+                    pass
+
+    def handle_endtag(self, tag):
+        tag = tag.rsplit(":", 1)[-1]
+        if tag == "a" and self.link:
+            if not self.hidden and (not self.parts or self.link != self.parts[-1].strip()):
+                self.parts.append(" (" + self.link + ")")
+            self.link = ""
+        super().handle_endtag(tag)
+
+
+def _show_notes(raw, private_urls=()):
+    if not isinstance(raw, str) or not raw.strip():
+        return ""
+    parser = _ShowNotes(private_urls)
+    try:
+        parser.feed(raw[:128 * 1024])
+        parser.close()
+    except (ValueError, AssertionError):
+        # Malformed markup in one field must not prevent importing the episode.
+        return ""
+    text = "".join(parser.parts)
+    for url in sorted(set(private_urls), key=len, reverse=True):
+        if url:
+            text = text.replace(url, "")
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", text)
+    lines = [" ".join(line.split()) for line in text.splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()[:DESCRIPTION_LIMIT].rstrip()
+
+
+def feed_description(item, private_urls=()):
+    # RSS content:encoded often contains full notes where description is a teaser.
+    # Pinchflat supplies both RSS description and an iTunes summary in CDATA.
+    for path in ("{*}encoded", "description", "{*}description", "{*}summary", "{*}content",
+                 "{*}group/{*}description", "{*}subtitle"):
+        for node in item.iterfind(path):
+            try:
+                # Escaped HTML and CDATA are text, inline XHTML consists of child nodes.
+                raw = ET.tostring(node, encoding="unicode") if len(node) else node.text or ""
+            except RecursionError:
+                continue
+            text = _show_notes(raw, private_urls)
+            if text:
+                return text
+    return ""
+
+
 def episodes(url):
     with fetch(url) as response:
         data=response.read(4*1024**2+1)
         if len(data)>4*1024**2:raise ValueError("Der Feed ist zu groß.")
         base=response.geturl()
-    channel=ET.fromstring(data).find("{*}channel")
+    channel=ET.fromstring(normalize_epub_xml(data)).find("{*}channel")
     if channel is None:raise ValueError("Kein RSS-Podcastfeed gefunden.")
     show=(channel.findtext("{*}title") or "Podcast")[:300]
     creator=(channel.findtext("{*}author") or channel.findtext("{*}creator") or "")[:300]
@@ -94,7 +162,7 @@ def episodes(url):
         if key not in items:
             items[key]=dict(guid=key,title=(item.findtext("{*}title") or show)[:300],src=src,
                             ext=ext if ext in AUDIO_EXT else TYPES.get(mime,""),date=date,published=published,
-                            length=media.get("length"),description=plain(item.findtext("{*}description"),8000),
+                            length=media.get("length"),description=feed_description(item,(url,base,src)),
                             guide=podcast_guides.sources(item,base,channel.findtext("{*}language") or ""))
     channel_id=channel.findtext("{http://www.youtube.com/xml/schemas/2015}channelId") or ""
     channel_link=channel.findtext("{*}link") or ""
@@ -122,9 +190,79 @@ def newest(items, stored=()):
     return sorted(dates,key=lambda k:(dates[k] is not None,dates[k] or 0),reverse=True)
 
 
-def refresh_metadata(db,url,show,creator,items,known):
-    db.executemany("""UPDATE podcast_items SET published=coalesce(?,published),show_title=?,creator=coalesce(nullif(?,''),creator)
-                      WHERE feed=? AND guid=?""",[(items[k]["published"],show,creator,url,k) for k in known if k in items])
+def _manual_description(episode, local):
+    if "_protected" in local:
+        return "description" in (local["_protected"] or ())
+    # The old editor alone wrote 'source', even on cover-only changes. Its full
+    # form could copy a feed description back into the 2,000-character tag slot.
+    text = (local.get("description") or "").strip()
+    old = episode.get("description") or ""
+    return "source" in local and bool(text) and text not in (old.strip(), old[:2000].strip())
+
+
+def merge_episode(episode, local):
+    """Build the client view without changing the saved feed or the local tags."""
+    result = episode | {k: v for k, v in local.items()
+                        if v or k not in episode or k in (local.get("_protected") or ())}
+    if _manual_description(episode, local):
+        result["description"] = local.get("description") or ""
+        result["descriptionSource"] = "manual"
+    else:
+        for field, source in (("feedDescription", "feed"), ("audibleDescription", "audible"),
+                              ("description", episode.get("descriptionSource") or "legacy")):
+            if episode.get(field):
+                result["description"] = episode[field]
+                result["descriptionSource"] = source
+                break
+        else:
+            if result.get("description"):
+                result["descriptionSource"] = "file"
+    return result
+
+
+def refresh_metadata(db, url, show, creator, items, known=None, audible=None):
+    """Refresh existing rows by feed and GUID, independent of artwork and ASIN changes."""
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
+    rows = db.execute("""SELECT p.guid,p.book,p.metadata,b.metadata FROM podcast_items p
+                         JOIN books b ON b.id=p.book WHERE p.feed=?""", (url,)).fetchall()
+    checked = updated = 0
+    for key, book, stored, tags in rows:
+        if key not in items or (known is not None and key not in known):
+            continue
+        checked += 1
+        if show is not None:
+            db.execute("""UPDATE podcast_items SET published=coalesce(?,published),show_title=?,
+                          creator=coalesce(nullif(?,''),creator) WHERE book=?""",
+                       (items[key]["published"], show, creator, book))
+        previous = json.loads(stored)
+        fields = episode_metadata(items[key], (audible or {}).get(key), previous)
+        local = json.loads(tags)
+        if "_protected" not in local and "source" in local and "description" in local:
+            # Compare before changing the feed, so an old form copy cannot become a
+            # manual override on the next sync. Preserve the original value on disk.
+            local["_protected"] = ["description"] if _manual_description(previous, local) else []
+            db.execute("UPDATE books SET metadata=? WHERE id=?", (json.dumps(local, ensure_ascii=False), book))
+        if fields != previous:
+            db.execute("UPDATE podcast_items SET metadata=? WHERE book=?",
+                       (json.dumps(fields, ensure_ascii=False), book))
+            updated += 1
+    return {"checked": checked, "updated": updated}
+
+
+def refresh_descriptions(lib, book_id):
+    """Only revisit this book's saved feed. No media requests, retention or progress writes."""
+    with lib.db() as db:
+        row = db.execute("SELECT feed FROM podcast_items WHERE book=?", (book_id,)).fetchone()
+    if not row:
+        raise KeyError("Die Folge hat keinen gespeicherten Feed.")
+    try:
+        _, _, items, _, _ = episodes(row[0])
+    except (ValueError, OSError, HTTPException, ET.ParseError, LookupError) as exc:
+        # A signed feed URL can occur in an HTTP error.
+        raise ValueError("Die Folgenbeschreibungen konnten nicht abgerufen werden.") from exc
+    with lib.db() as db:
+        return refresh_metadata(db, row[0], None, None, items)
 
 
 def import_episode(lib,owner,url,guid):
@@ -244,7 +382,7 @@ def audible_podcast(show,titles):
                 except (ValueError,OSError,HTTPException):continue
             if not match:continue
             tags=[part.get("name") for ladder in match.get("category_ladders",[]) for part in ladder.get("ladder",[]) if part.get("name")]
-            fields=dict(description=plain(match.get("publisher_summary") or match.get("merchandising_summary"),8000),
+            fields=dict(description=_show_notes(match.get("publisher_summary") or match.get("merchandising_summary") or ""),
                         publisher=plain(match.get("publisher_name")),year=plain(match.get("release_date"))[:4],
                         tags=plain(", ".join(dict.fromkeys(tags))),audibleAsin=match["asin"])
             metadata[guid]={key:value for key,value in fields.items() if value}
@@ -290,9 +428,29 @@ def official_artwork(show,creator,feed_url,feed_image,mirrored,audible_image="")
     return "",None
 
 
-def episode_metadata(item,audible):
-    fields={"description":item["description"]} if item["description"] else {}
-    return fields|(audible or {})
+def episode_metadata(item, audible, previous=None):
+    """Keep provenance and last useful text when a provider temporarily sends empty fields."""
+    fields = dict(previous or {})
+    old = fields.get("description")
+    old_source = fields.get("descriptionSource")
+    if old and old_source in ("feed", "audible"):
+        fields.setdefault(old_source + "Description", old)
+    if audible:
+        fields.update({key: value for key, value in audible.items() if key != "description" and value})
+        if audible.get("description"):
+            fields["audibleDescription"] = audible["description"]
+    if item.get("description"):
+        fields["feedDescription"] = item["description"]
+    if fields.get("feedDescription"):
+        fields.update(description=fields["feedDescription"], descriptionSource="feed")
+    elif fields.get("audibleDescription"):
+        fields.update(description=fields["audibleDescription"], descriptionSource="audible")
+    elif fields.get("description"):
+        # The old combined field did not reliably distinguish Audible from RSS.
+        fields.setdefault("descriptionSource", "legacy")
+    if old and old_source in (None, "legacy") and old != fields["description"]:
+        fields.setdefault("_legacyDescription", old)
+    return fields
 
 
 def download(lib,url,show,creator,ep,subscription=None,order=(),art=None,metadata=None):
@@ -381,6 +539,40 @@ class Subscriptions:
         self.wake.set()
         return {"title":show}
 
+    @staticmethod
+    def schedule_backfill(db):
+        """Snapshot standalone imports once. Unsubscribing later must not start another poll."""
+        if db.execute("SELECT 1 FROM server_settings WHERE key=?", (BACKFILL_KEY,)).fetchone():
+            return
+        rows = db.execute("""SELECT min(book),feed FROM podcast_items WHERE feed IS NOT NULL
+                             AND feed NOT IN (SELECT url FROM podcast_feeds) GROUP BY feed""")
+        # Never copy signed URLs to job state. Active subscriptions use their normal schedule.
+        queue = [dict(book=book, key=sha256(url.encode()).hexdigest(), due=0, attempt=0)
+                 for book, url in rows]
+        db.execute("INSERT INTO server_settings VALUES(?,?)", (BACKFILL_KEY, json.dumps(queue)))
+
+    def backfill_once(self):
+        """Process one old feed per worker pass, outside startup and without any audio requests."""
+        with self.lib.db() as db:
+            row = db.execute("SELECT value FROM server_settings WHERE key=?", (BACKFILL_KEY,)).fetchone()
+            queue = json.loads(row[0]) if row else []
+            job = next((entry for entry in queue if entry["due"] <= time()), None)
+            if not job:
+                return
+            feed = db.execute("""SELECT feed FROM podcast_items WHERE book=?
+                                 AND feed NOT IN (SELECT url FROM podcast_feeds)""", (job["book"],)).fetchone()
+        queue.remove(job)
+        if feed and sha256(feed[0].encode()).hexdigest() == job["key"]:
+            try:
+                refresh_descriptions(self.lib, job["book"])
+            except (KeyError, ValueError):
+                if job["attempt"] < 2:
+                    job["due"] = int(time()) + (300, 3600)[job["attempt"]]
+                    job["attempt"] += 1
+                    queue.append(job)
+        with self.lib.db() as db:
+            db.execute("UPDATE server_settings SET value=? WHERE key=?", (json.dumps(queue), BACKFILL_KEY))
+
     def sync(self,feed):
         url=feed["url"]
         show,creator,items,show_image,mirrored=episodes(url)
@@ -413,12 +605,7 @@ class Subscriptions:
                                   WHERE podcast_art.source<>excluded.source OR podcast_art.revision<>excluded.revision""",
                                (feed["id"],source,*art,sha256(art[1]).hexdigest()))
             stored_art=db.execute("SELECT mime,image FROM podcast_art WHERE feed=?",(feed["id"],)).fetchone()
-            refresh_metadata(db,url,show,creator,items,known)
-            for key in known.keys() & items.keys():
-                if key not in metadata and previous[key].get("audibleAsin"):continue
-                fields=episode_metadata(items[key],metadata.get(key))
-                if fields and fields!=previous[key]:
-                    db.execute("UPDATE podcast_items SET metadata=? WHERE feed=? AND guid=?",(json.dumps(fields),url,key))
+            refresh_metadata(db,url,show,creator,items,known,metadata)
             db.execute("UPDATE podcast_feeds SET title=?,creator=? WHERE id=?",(show,creator,feed["id"]))
         if not items:return
         failed=False
@@ -463,10 +650,13 @@ class Subscriptions:
             with self.lib.db() as db:
                 db.execute("UPDATE podcast_feeds SET due=?,checked=?,error=? WHERE id=?",
                            (int(time())+(300 if error else INTERVAL),int(time()),error,feed["id"]))
+        if not self.stopped.is_set():
+            self.backfill_once()
 
     def start(self):
         # Called under the server's exclusive data-directory lock, before accepting requests.
         with self.lib.db() as db:
+            self.schedule_backfill(db)
             db.execute("DELETE FROM podcast_art WHERE feed IN (SELECT id FROM podcast_feeds WHERE art_hint NOT LIKE ?)",(ART_POLICY+"%",))
             db.execute("UPDATE podcast_feeds SET due=0 WHERE art_hint NOT LIKE ?",(ART_POLICY+"%",))
             db.execute("""INSERT OR IGNORE INTO podcast_cleanup SELECT folder FROM podcast_building

@@ -5,7 +5,7 @@
 <meta name="color-scheme" content="light dark"><title>Audilege · Bibliothek</title>
 <link rel="icon" href="favicon.ico" type="image/x-icon">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="interface.css">
-<link rel="stylesheet" href="shell.css"><script defer src="audilege-ui.js?v=0.4.45"></script></head>
+<link rel="stylesheet" href="shell.css"><link rel="stylesheet" href="metadata-editor.css?v=0.4.46"><script defer src="audilege-ui.js?v=0.4.46"></script></head>
 <body>
 <link rel="stylesheet" href="collection.css">
 <main id="loginView" class="login"><img class="wordmark" src="audilege.webp" alt="Audilege von yourneeds">
@@ -49,5 +49,5 @@
 <dialog id="absDialog"><h2>Audiobookshelf-Statistik</h2><p>Starte „Audiobookshelf-Statistik“ aus dem Serverordner und wähle anschließend die exportierte Datei. Deine Historie wird diesem Audilege-Profil zugeordnet.</p>
 <label>Statistikdatei<input type="file" id="absFile" accept=".json"></label><p role="status" id="preview"></p><footer><button data-close>Schließen</button><button class="primary" id="absGo" disabled>Importieren</button></footer></dialog>
 <dialog id="userDialog"><form id="userForm"><h2 id="userTitle">Benutzer anlegen</h2><label>Benutzername<input id="userName" required maxlength="120" autocomplete="off"></label><label id="passwordLabel">Passwort<input id="userPassword" type="password" minlength="10" maxlength="1024" autocomplete="new-password"></label><label class="check"><input type="checkbox" id="userAdmin">Administrator</label><label class="check"><input type="checkbox" id="userEnabled" checked>Konto aktiv</label><p id="userError" role="alert"></p><footer><button type="button" data-close>Abbrechen</button><button class="primary">Speichern</button></footer></form></dialog>
-<dialog id="metadataDialog"><h2>Metadaten bearbeiten</h2><form id="lookupForm"><label>Nach Titel, Autor oder ISBN suchen<input id="metaTerm" required minlength="2" maxlength="200"></label><fieldset id="sourceOptions"><legend>Suchanbieter</legend></fieldset><button>Treffer suchen</button></form><p id="metaStatus" role="status"></p><div id="matches"></div><form id="metaForm"><button id="readTags" type="button">Dateitags auslesen</button><div class="coverEditor"><img id="candidateCover" alt="Ausgewähltes Cover" hidden><label class="check" id="coverChoice" hidden><input id="useCover" type="checkbox">Cover übernehmen</label><label>Eigenes Cover<input type="file" id="coverFile" accept="image/jpeg,image/png,image/webp"></label></div><div id="metaFields"></div><footer><button type="button" data-close>Abbrechen</button><button class="primary">Metadaten speichern</button></footer></form></dialog>
+<dialog id="metadataDialog" aria-labelledby="metaHeading"></dialog>
 </body></html>

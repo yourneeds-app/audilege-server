@@ -151,15 +151,6 @@ $("userForm").onsubmit=async e=>{
 };
 
 const metadataFields={title:tr("Titel"),author:tr("Autor"),series:tr("Reihe"),volume:tr("Band"),narrator:tr("Sprecher"),year:tr("Erscheinungsjahr"),publisher:tr("Verlag"),isbn:"ISBN",tags:tr("Genres und Schlagwörter"),description:tr("Beschreibung")};
-let metaSource="",lookupSeq=0,coverCandidate="";
-function selectCover(url){
-  coverCandidate=url||"";$("coverChoice").hidden=$("candidateCover").hidden=!url;$("useCover").checked=!!url;
-  if(url)$("candidateCover").src=url;else $("candidateCover").removeAttribute("src");
-}
-function fillMeta(data) {
-  for(const [key] of Object.entries(metadataFields))if(data[key])$("field-"+key).value=data[key];
-  metaSource=data.source||"";
-}
 function showBookInfo(){
   const data=detailBook.metadata||{},box=$("bookInfo");box.replaceChildren();
   if(detailBook.updatedAt)box.append(el("p",tr("Fortschritt")+" · "+Math.round(detailBook.readingProgress)+" %"));
@@ -169,81 +160,15 @@ function showBookInfo(){
   }
   const summary=[data.series,data.narrator&&(tr("Gelesen von ")+data.narrator),data.year].filter(Boolean).join(" · ");
   if(summary)box.append(el("p",summary));
-  if(data.description||data.tags||data.isbn||data.publisher){
+  if(detailBook.category==="podcast" && (data.description||data.podcastSummary)){
+    box.append(episodeNotes(data));
+  }else if(data.description||data.tags||data.isbn||data.publisher){
     const more=el("details");more.open=true;more.append(el("summary",tr("Buchinformationen")));
     for(const value of [data.description,data.tags,data.publisher,data.isbn&&("ISBN "+data.isbn)])if(value)more.append(el("p",value));
     box.append(more);
   }
   box.hidden=!box.childElementCount;
 }
-$("metaOpen").onclick=()=>{
-  $("reader").querySelector(".more").open=false;$("matches").replaceChildren();$("metaStatus").textContent="";
-  $("metaTerm").value=detailBook.title;const fields=$("metaFields");fields.replaceChildren();
-  for(const [key,name] of Object.entries(metadataFields)){
-    const label=el("label",name),input=el(key==="description"?"textarea":"input");input.id="field-"+key;input.maxLength=2000;input.required=key==="title";
-    label.append(input);fields.append(label);
-  }
-  fillMeta({...detailBook.metadata,title:detailBook.title,author:detailBook.authors.map(a=>a.name).join(", ")});
-  selectCover("");$("coverFile").value="";$("coverRole").value=["audio","podcast"].includes(detailBook.category)?"audio":"book";$("resetCover").checked=false;
-  const opts=$("sourceOptions");opts.replaceChildren(el("legend",tr("Suchanbieter")));
-  let selected=Object.keys(sources);try{selected=JSON.parse(localStorage.getItem("audilege-catalogues"))??selected;}catch{}
-  for(const [id,name] of Object.entries(sources)){
-    const label=el("label",null,"check"),input=el("input");input.type="checkbox";input.value=id;input.checked=selected.includes(id);
-    label.append(input,document.createTextNode(name));opts.append(label);
-  }
-  $("metadataDialog").showModal();
-};
-$("sourceOptions").onchange=()=>localStorage.setItem("audilege-catalogues",JSON.stringify(checkedSources()));
-function checkedSources(){return Array.from($("sourceOptions").querySelectorAll("input:checked"),n=>n.value);}
-$("metadataDialog").addEventListener("close",()=>{lookupSeq++;});
-$("lookupForm").onsubmit=async e=>{
-  e.preventDefault();const seq=++lookupSeq,opts=checkedSources();$("matches").replaceChildren();
-  if(!opts.length){$("metaStatus").textContent=tr("Bitte einen Suchanbieter auswählen.");return;}
-  $("metaStatus").textContent=tr("Kataloge werden durchsucht …");
-  try{
-    const r=await api("web/admin/metadata/search","POST",{term:$("metaTerm").value,sources:opts});
-    if(seq!==lookupSeq)return;
-    $("metaStatus").textContent=r.matches.length+tr(" Treffer")+(r.unavailable.length?tr(" · Zurzeit nicht erreichbar: ")+r.unavailable.join(", "):"");
-    for(const data of r.matches){
-      const b=el("button",null,"match");b.type="button";b.append(el("strong",data.title),el("small",[data.author,data.year,sources[data.source]].filter(Boolean).join(" · ")));
-      if(data.image){const img=el("img");img.src=data.image;img.referrerPolicy="no-referrer";img.alt="";img.loading="lazy";b.prepend(img);}
-      function chooseArtwork(){
-        selectCover(data.image);$("coverFile").value="";$("resetCover").checked=false;
-        if(data.image && ["audio","book"].includes(data.coverRole))$("coverRole").value=data.coverRole;
-      }
-      b.onclick=()=>{fillMeta(data);chooseArtwork();$("matches").replaceChildren();$("metaStatus").textContent=tr("Treffer übernommen. Angaben prüfen und speichern.");$("field-title").focus();};
-      const row=el("div",null,"catalogueMatch");row.append(b);
-      if(data.image){
-        const cover=action(tr("Nur Cover auswählen"),()=>{
-          chooseArtwork();
-          $("matches").replaceChildren();$("metaStatus").textContent=tr("Cover ausgewählt. Zum Übernehmen speichern.");$("coverRole").focus();
-        });
-        cover.type="button";row.append(cover);
-      }
-      $("matches").append(row);
-    }
-  }catch(err){if(seq===lookupSeq)$("metaStatus").textContent=err.message;}
-};
-$("metaForm").onsubmit=async e=>{
-  e.preventDefault();const data={source:metaSource};for(const k of Object.keys(metadataFields))data[k]=$("field-"+k).value;
-  try{
-    const file=$("coverFile").files[0];
-    if(file){
-      if(file.size>5*1024*1024)throw new Error(tr("Bitte ein Cover bis 5 MB wählen."));
-      data.coverData=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(",")[1]);r.onerror=()=>reject(new Error(tr("Cover konnte nicht gelesen werden.")));r.readAsDataURL(file);});
-    }else if($("useCover").checked&&coverCandidate)data.coverUrl=coverCandidate;
-    data.coverRole=$("coverRole").value;if($("resetCover").checked)data.resetRole=data.coverRole;
-    const result=await api("web/admin/metadata/"+detailBook.id,"POST",data);
-    detailBook.cover=result.cover;detailBook.coverRevision=result.coverRevision;
-    delete data.coverData;delete data.coverUrl;
-    detailBook.title=data.title;detailBook.authors=data.author?[{name:data.author}]:[];detailBook.metadata=data;
-    $("readerTitle").textContent=data.title;renderDetailFacets(detailBook);configureBook();$("metadataDialog").close();
-  }catch(err){$("metaStatus").textContent=err.message;}
-};
-$("readTags").onclick=async()=>{
-  try{fillMeta(await api("web/admin/metadata/"+detailBook.id));$("metaStatus").textContent=tr("Dateitags ausgelesen. Änderungen mit Speichern bestätigen.");}
-  catch(e){$("metaStatus").textContent=e.message;}
-};
 let feedSeq=0,feedReady="";
 function resetFeed(){feedSeq++;feedReady="";$("feedItems").replaceChildren();}
 function feedModeUI(){

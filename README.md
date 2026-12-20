@@ -1,4 +1,14 @@
-# Audilege Server 0.4.45
+# Audilege Server 0.4.46
+
+## Metadaten und Podcastfolgen
+
+Öffne in den Buchdetails **Optionen → Metadaten bearbeiten**. Wähle die Kataloge und starte die Suche. Du kannst Angaben aus mehreren Quellen kombinieren. Rechts siehst du den bisherigen Wert und den Vorschlag. „Nur Unterschiede“ blendet Übereinstimmungen aus. Buch- und Hörbuchcover haben eigene Vorschauen. Unter „Selbst bearbeiten“ kannst du einzelne Angaben schützen. Bis zu zehn manuelle Änderungen pro Titel lassen sich in umgekehrter Reihenfolge zurücknehmen, solange der Stand noch übereinstimmt.
+
+Unter **Verwaltung → Metadaten & Prüfung** findest du die laufende Prüfung, offene Vorschläge, übernommene Angaben und den manuellen Verlauf. Der Abgleich berücksichtigt Ausgabe, Nachbarbände, Titelordner und frühere Korrekturen von Namen, Reihen und Schlagwörtern. Die Coverprüfung berücksichtigt Abmessungen und Bildform, mit FFmpeg zusätzlich Bilddaten und Kontrast. Unsichere Treffer bleiben zur Prüfung. Suchanbieter erhalten die gewählten Suchanfragen. Bei eingeschalteter KI erhält das konfigurierte Modell auch bei der Einzelsuche Vergleichsdaten zu Büchern, Katalogtreffern und relevanten Korrekturen.
+
+Bei Podcasts steht unter **Über diese Folge** der Text aus dem Feed einschließlich Absätzen, Links und Zeitmarken. Abonnements aktualisieren sich beim Feedabruf, ältere Einzelimporte werden nach dem Update einmal je Feed geprüft. Im Editor kannst du **Feed neu einlesen** wählen. Bereits gespeicherte Beschreibungen bleiben erhalten, wenn die Folge im Feed fehlt. Manuell geschützte Texte bleiben bestehen. Mit „Originalfeed“ kannst du die automatische Pflege wieder einschalten. Das Audio bleibt unverändert.
+
+**KI-Kurzfassung erstellen** sendet auf Wunsch den bereinigten Folgentext an den eingerichteten Anbieter. Audilege filtert typische Werbezeilen, Weblinks und E-Mail-Adressen. Prüfe den Vorschlag vor der Übernahme. Die Kurzfassung bleibt getrennt und wird bei einem geänderten Original ausgeblendet. Android ab 0.4.78 aktualisiert auch die Texte vorhandener Downloads beim Bibliotheksabgleich.
 
 „Weiterhören“ öffnet den Player an der gespeicherten Stelle. Mit Play hörst du weiter. Innerhalb eines Buchs wechseln die Kapitel automatisch. Nach dem letzten Kapitel endet die Wiedergabe. Die übrigen Titel in „Als Nächstes“ bleiben zur Auswahl stehen.
 
@@ -28,7 +38,7 @@ Die Startseite zeigt den zuletzt genutzten Titel mit Modus und Fortschritt. Daru
 
 Hörbücher und Podcasts spielen beim Wechsel zwischen Bibliothek, Titeldetails, Statistik und Einstellungen weiter. Ein kompakter Player zeigt Cover, Titel und Pause. Bei Podcasts mit einem einzigen Abschnitt entfallen die doppelte Kapitelüberschrift und die Dateiendung als Kapitelanzeige.
 
-Unter Verwaltung → Bibliothek prüfen ergänzt Audilege fehlende Angaben aus Titelordnern und ausgewählten Katalogen. Reihen und Bandnummern lassen sich über passende Titel und Autoren zuordnen, ausgabenspezifische Angaben wie Erscheinungsjahr und Verlag über eine übereinstimmende ISBN. Unklare Treffer bleiben zur Prüfung. Übernommene Änderungen lassen sich zurücknehmen. In „KI-Anbieter & Modell“ kann ein Admin zusätzlich die automatische Prüfung neuer Buchimporte einschalten. Ausgewählte Onlinekataloge erhalten Suchanfragen, ein aktiviertes Modell erhält die Vergleichsdaten.
+Unter Verwaltung → Metadaten & Prüfung ergänzt Audilege fehlende Angaben aus Titelordnern und ausgewählten Katalogen. Reihen und Bandnummern lassen sich über passende Titel und Autoren zuordnen, ausgabenspezifische Angaben wie Erscheinungsjahr und Verlag über eine übereinstimmende ISBN. Unklare Treffer bleiben zur Prüfung. Übernommene Änderungen lassen sich zurücknehmen. In „KI-Anbieter & Modell“ kann ein Admin zusätzlich die automatische Prüfung neuer Buchimporte einschalten. Ausgewählte Onlinekataloge erhalten Suchanfragen, ein aktiviertes Modell erhält die Vergleichsdaten.
 
 Der Webreader passt die zentrierte Buchseite an die Fensterhöhe an. Breite Fenster zeigen zwei Textspalten, kleinere eine. Die Blättertasten bleiben sichtbar. Beim Erstellen einer Audilege-Fassung ist eine eindeutige, eingelesene Gegenausgabe im selben Titelordner vorausgewählt. Bei mehreren Ausgaben wählst du selbst.
 
@@ -57,7 +67,7 @@ Das Proxyziel ist die vom Proxy erreichbare Adresse des Audilege-Prozesses. Best
 
 Die Startseite zeigt begonnene Titel und kurze Regale. Die Suche findet Titel, Hörfolgen, Personen, Reihen und Genres. Im Reader öffnet **Aa** die Leseeinstellungen. **Werkzeuge** enthält Buchsuche, Lesezeichen und die zur Ausgabe passenden Audiofunktionen. Der Browser merkt ausstehende Positionsänderungen für das angemeldete Konto.
 
-Unter **Verwaltung → Bibliothek prüfen** können Admins einen Modellanbieter einrichten. Unterstützt werden OpenAI, Anthropic, Google Gemini, Ollama und kompatible Endpunkte. Bei einer Prüfung mit aktiviertem Modell erhält der Anbieter die ausgewählten Titelmetadaten, zum Vergleich bis zu 25 benachbarte Katalogeinträge und gegebenenfalls Treffer der gewählten Suchanbieter. Ein passendes lokales Modell lässt sich mit Ollama auf demselben Rechner verwenden.
+Unter **Verwaltung → Metadaten & Prüfung** können Admins einen Modellanbieter einrichten. Unterstützt werden OpenAI, Anthropic, Google Gemini, Ollama und kompatible Endpunkte. Bei einer Prüfung mit aktiviertem Modell erhält der Anbieter die ausgewählten Titelmetadaten, zum Vergleich bis zu 25 benachbarte Katalogeinträge und gegebenenfalls Treffer der gewählten Suchanbieter. Ein passendes lokales Modell lässt sich mit Ollama auf demselben Rechner verwenden.
 
 Unter **Speicher & System** lassen sich die Updateprüfung und die optionale Passwortwiederherstellung konfigurieren. SMTP verwendet STARTTLS. Das Passwort kommt aus der Umgebungsvariable `AUDILEGE_SMTP_PASSWORD`. Die tägliche Updateprüfung und die KI sind bei der Installation ausgeschaltet. **Server & Profil** führt zu den Gerätesitzungen und zur Bestätigung der eigenen E-Mail-Adresse, sobald die Wiederherstellung eingerichtet ist.
 
@@ -96,7 +106,7 @@ Unter **Titel hinzufügen → Podcast aus RSS-Feed → Feed abonnieren** richten
 
 Pro abonniertem Feed bleiben die fünf neuesten abspielbaren Folgen nach Veröffentlichungsdatum. Bei fehlenden Datumsangaben dient die Reihenfolge im Feed als Ersatz. Audilege löscht ältere Bibliothekseinträge und deren Mediendateien aus seinem Datenordner. Neue Folgen ersetzen ältere erst nach erfolgreichem Download und Medienimport. Hörstatistiken bleiben erhalten. Das Aufräumen betrifft auch frühere Einzelimporte derselben RSS-Adresse, sobald du sie abonnierst. Unter **Abonnierte Feeds → Abo beenden** endet die Aktualisierung. Für einzelne Folgen steht im selben Dialog **Einzelne Folgen importieren** zur Verfügung.
 
-Im geöffneten Buch liegen unter **Optionen → Metadaten bearbeiten** die Dateitags, Katalogsuche und Coverauswahl. Audible.de, Audible.com, Google Books und Open Library sind einzeln wählbar. Titel, Autoren, Sprecher, Serie, ISBN, Verlag, Jahr, Beschreibung und Schlagwörter können auch von Hand bearbeitet werden. Übernommene Daten und Cover gelten im Serverkatalog und für die App. Die importierten Originaldateien behalten ihre Tags. Einzelne Kataloge können ihre Anfragen begrenzen. Für eigenes Google-Books-Kontingent unterstützt der Server die Umgebungsvariable `AUDILEGE_GOOGLE_BOOKS_KEY`.
+Im geöffneten Buch liegen unter **Optionen → Metadaten bearbeiten** die Dateitags, Katalogsuche und Coverauswahl. Audible.de, Audible.com, Amazon.de, Amazon.com, Google Books und Open Library sind einzeln wählbar. Titel, Autoren, Sprecher, Serie, ISBN, Verlag, Jahr, Beschreibung und Schlagwörter können auch von Hand bearbeitet werden. Übernommene Daten und Cover gelten im Serverkatalog und für die App. Die importierten Originaldateien behalten ihre Tags. Einzelne Kataloge können ihre Anfragen begrenzen. Für eigenes Google-Books-Kontingent unterstützt der Server die Umgebungsvariable `AUDILEGE_GOOGLE_BOOKS_KEY`.
 
 Die Buchdetails zeigen Cover, Angaben zum Buch und die verfügbaren Modi. **Lesen** bietet Blättern mit Schaltflächen, Pfeiltasten und Wischen. **Hören** zeigt das verfügbare Hörbuchcover, die Kapitelliste, die Zeit im aktuellen Kapitel, Sprungtasten und Tempo. **Mitlesen** folgt den eingebetteten Zeitmarken. Bei laufender Wiedergabe klappt der Player nach vier Sekunden Ruhe ein. Über **Player anzeigen** oder einen Tipp ins Textfeld lässt er sich wieder öffnen.
 

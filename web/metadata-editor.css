@@ -1,0 +1,118 @@
+/* Search results stay in view when the comparison scrolls. */
+#metadataDialog[open], #studio.libraryReview[open] {
+  --md-gap:clamp(.85rem,1.8vw,1.5rem);
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  width:min(73rem,96vw);max-width:96vw;height:min(52rem,95vh);height:min(52rem,95dvh);
+  max-height:96vh;max-height:96dvh;overflow:hidden;padding:0;gap:0;
+  color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:1.15rem;
+  font:inherit;box-shadow:0 1.25rem 5rem #0003;
+}
+#metadataDialog::backdrop,#studio.libraryReview::backdrop {background:#080b10a8}
+#metadataDialog :is(h2,h3,p,label),#studio.libraryReview :is(h2,h3,p,label){margin:0}
+#metadataDialog button,#studio.libraryReview button {line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.mdHead,.mdFoot,.mdTools,.mdHero,.mdHit,.mdRemove,.mdProgress,.mdGroups summary{display:flex;align-items:center;gap:.7rem}
+.mdHead,.mdFoot,#studio.libraryReview>h2{padding:.85rem var(--md-gap);justify-content:space-between}
+.mdHead,#studio.libraryReview>h2 {border-bottom:1px solid var(--line)}
+.mdHead h2,#studio.libraryReview>h2{font-size:clamp(1.15rem,2.4vw,1.6rem);font-weight:650;letter-spacing:-.03em}
+.mdLayout{display:grid;min-height:0;min-width:0;grid-template-columns:clamp(17rem,31%,23rem) minmax(0,1fr)}
+.mdLayout>.mdRight,.mdLayout>.mdLeft{
+  min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;
+  margin:0;padding:var(--md-gap);height:auto;display:flex;flex-direction:column;gap:1rem;
+}
+.mdLayout :is(.mdRight,.mdLeft)>* {flex-shrink:0;min-width:0}
+.mdLayout .mdLeft {gap:.75rem;border-right:1px solid var(--line);background:color-mix(in srgb,var(--page) 55%,var(--card))}
+.mdLeft h3 {font-size:1.02rem}
+.mdLayout hr {border:none;border-top:1px solid var(--line);width:100%;margin:.3rem 0}
+.mdLayout :is(label,small,p,details,span,h3) {overflow-wrap:anywhere;line-height:1.45}
+.mdLayout small,.mdFoot small,.mdStatus{font-size:.82rem;color:var(--muted);font-weight:450}
+.mdLayout small {display:block}
+.mdLayout label:not(.check) {display:grid;gap:.3rem;font-size:.9rem}
+.mdLayout :is(input:not([type=checkbox]),textarea,select){min-width:0;width:100%;max-width:100%;font-size:.95rem;font-weight:450;padding:.6rem}
+.mdLayout textarea{font:inherit;resize:vertical;min-height:8rem;border:1px solid var(--line);border-radius:.6rem;background:var(--page);color:var(--ink)}
+.mdLayout .check{display:flex;align-items:center;gap:.5rem;font-size:.89rem;font-weight:500;cursor:pointer;padding:.15rem 0}
+.mdLayout input[type=checkbox]{margin:.14rem 0;width:1.1rem;height:1.1rem;flex:none;accent-color:var(--accent);cursor:pointer}
+.mdSearch,.mdReview,.mdHits,.mdDecision,.mdArtwork {display:grid;gap:.6rem;grid-template-columns:minmax(0,1fr)}
+.mdLayout summary {cursor:pointer;font-size:.88rem;color:var(--accent)}
+.mdSearch details[open] summary{margin-bottom:.55rem}
+.mdLayout button[aria-pressed=true],.mdReason {
+  background:var(--tint);color:var(--accent);border-color:var(--accent)
+}
+.mdHit,.mdRemove {justify-content:flex-start;text-align:left;width:100%;gap:.7rem;padding:.75rem}
+.mdRemove {font-size:.82rem;justify-content:space-between;padding:.4rem .65rem}
+.mdRemove>span:last-child{font-size:1.25rem}
+.mdHit strong {font-size:.94rem}
+.mdHit small {margin-top:.22rem}
+.mdLayout :is(.mdThumb,.art){height:3.25rem;width:3.25rem;object-fit:contain;flex:none;border-radius:.42rem;padding:0;margin:0}
+.mdLayout .art.noCover{font-size:.62rem;padding:.34rem;overflow:hidden;align-items:center}
+.mdLayout .art.noCover span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.mdHero {gap:1rem}
+.mdHero h3 {font-size:1.33rem;letter-spacing:-.025em;line-height:1.25}
+.mdHero small {font-weight:650;color:var(--accent)}
+.mdHero span{font-size:.9rem}
+.mdHero .art {width:5.25rem;height:auto;aspect-ratio:2/3}
+.mdHero .art.audioArt {aspect-ratio:1}
+.mdTools{flex-wrap:wrap;justify-content:space-between}
+.mdTools button,.mdLeft button,.mdDecision button,.mdGroups details>button {font-size:.9rem;padding:.65rem .82rem}
+.mdReason{border-radius:.65rem;padding:.78rem 1rem;margin-bottom:1rem}
+.mdReason summary{font-weight:650}
+.mdReason p{padding-top:.56rem;font-size:.9rem;white-space:pre-line}
+.mdField,.mdPair {display:grid;align-items:start;gap:.78rem;padding:.9rem 0;border-top:1px solid var(--line)}
+.mdField {grid-template-columns:1.1rem minmax(7rem,28%) minmax(0,1fr)}
+.mdField.mdManual {grid-template-columns:minmax(7.7rem,31%) minmax(0,1fr)}
+.mdField strong,.mdArtwork strong{font-size:.93rem;overflow-wrap:anywhere}
+.mdField p,.episodeNotes p {white-space:pre-wrap;overflow-wrap:anywhere}
+.mdField p {font-size:.95rem;padding-top:.12rem}
+.mdField .check {font-size:.8rem;color:var(--muted);margin-top:.25rem}
+.mdPair {grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr))}
+.mdArtwork {justify-items:start}
+.mdPreview {display:flex;gap:.55rem;width:100%}
+.mdPreview>div {min-width:0;flex:1}
+.mdPreview small {margin-bottom:.4rem}
+.mdArtwork .check:has(input:checked){color:var(--accent)}
+.mdArtwork :is(.mdThumb,.art),.mdDecision :is(.art,.mdThumb){width:auto;max-width:100%;height:7rem}
+.mdArtwork :is(.mdThumb,.art).noCover{width:5rem}
+.mdArtwork button {font-size:.84rem;padding:.38rem .55rem}
+.mdFoot {border-top:1px solid var(--line);background:var(--card)}
+.mdFoot .mdTools {flex:none}
+.mdFoot small{white-space:nowrap}
+.mdFoot .mdStatus{min-width:0;flex:1;overflow:auto;max-height:3.9em;overflow-wrap:anywhere}
+#studio.libraryReview[open]{grid-template-columns:1fr auto;grid-template-rows:auto minmax(0,1fr) auto}
+#studio.libraryReview>h2 {grid-column:1/-1}
+#studio.libraryReview>div{grid-column:1/-1;min-width:0;display:grid;min-height:0}
+#studio.libraryReview>p {align-self:center;overflow:auto;max-height:4rem;padding:0 var(--md-gap);font-size:.88rem}
+#studio.libraryReview>button {margin:.75rem var(--md-gap)}
+.mdProgress {color:var(--accent);font-weight:650;flex-wrap:wrap}
+.mdProgress progress {min-width:5rem;flex:1;accent-color:var(--accent)}
+.mdGroups details {border:1px solid var(--line);border-radius:.75rem;margin-bottom:.75rem;padding:.8rem 1rem}
+.mdGroups summary {font-size:1rem;color:var(--ink)}
+.mdGroups summary strong {flex:1}
+.mdGroups summary:after {content:"＋";color:var(--accent);font-size:1.2rem}
+.mdGroups details[open] summary:after {content:"−"}
+.mdDecision {padding-top:1rem;margin-top:1rem;border-top:1px solid var(--line);justify-items:start}
+.mdDecision>label {width:100%}
+.mdDecision>span {white-space:pre-wrap;line-height:1.5}
+.mdGroups details>button {margin-top:.6rem}
+.episodeNotes summary {font-size:1.125rem;font-weight:600;cursor:pointer}
+.episodeNotes a {color:var(--accent);text-decoration:underline}
+.episodeNotes .mdTime {display:inline;min-height:0;padding:0 .2rem;color:var(--accent);background:var(--tint);font-variant-numeric:tabular-nums}
+@media (max-width:730px) {
+  #metadataDialog[open],#studio.libraryReview[open] {width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:0}
+  .mdLayout {display:block;overflow:auto;overscroll-behavior:contain}
+  .mdLayout>.mdLeft,.mdLayout>.mdRight {overflow:visible;gap:.75rem;border-right:none}
+  .mdLayout>.mdLeft {border-bottom:1px solid var(--line)}
+  .mdHits{display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding:.2rem 0}
+  .mdHits .mdHit{flex:0 0 min(87%,19rem);scroll-snap-align:start}
+  .mdHit small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .mdFoot {padding:.6rem .85rem max(.6rem,env(safe-area-inset-bottom));flex-wrap:wrap;gap:.4rem}
+  .mdFoot .mdTools {width:100%;justify-content:flex-end;gap:.5rem}
+  .mdFoot .mdTools button {flex:1}
+  .mdHead,.mdHead button{padding:.6rem .8rem}
+  .mdField,.mdPair {gap:.55rem}
+  .mdLayout .mdTools {gap:.55rem}
+  .mdLayout .mdTools button {flex:1}
+  .mdHero .art {width:4rem}
+  .mdField {grid-template-columns:1.2rem minmax(0,1fr);gap:.3rem .6rem}
+  .mdField:not(.mdManual)>div:last-child{grid-column:2}
+  .mdField.mdManual {grid-template-columns:minmax(0,1fr)}
+  .mdField.mdManual>div:first-child{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center}
+}

@@ -1,11 +1,13 @@
 ## Deutsch
 
-„Weiterhören“ öffnet den Player an der gespeicherten Stelle. Mit Play hörst du weiter. Innerhalb eines Buchs wechseln die Kapitel automatisch. Nach dem letzten Kapitel endet die Wiedergabe. Die übrigen Titel in „Als Nächstes“ bleiben zur Auswahl stehen.
-
-Der Webplayer schützt die gespeicherte Hörposition beim Laden und bietet bei Verbindungsfehlern einen erneuten Versuch an. Der Server prüft veraltete Fortschrittsmeldungen und unterscheidet einen bewussten Sprung zum Anfang von einem unbeabsichtigten Nullwert. Das Audilege-Symbol nutzt in der Windows-Taskleiste und im Browser mehr Platz.
+- Podcasts übernehmen Beschreibungen aus Pinchflat und anderen Feeds. Bei Abos aktualisiert der nächste Feedabruf die Texte. Ältere Einzelimporte werden einmal je Feed geprüft. Geschützte Beschreibungen, Audiodateien und Hörstand bleiben erhalten.
+- Unter **Optionen → Metadaten bearbeiten** lassen sich Quellen direkt vergleichen, Angaben kombinieren, Buch- und Hörbuchcover getrennt wählen und Änderungen zurücknehmen.
+- **Verwaltung → Metadaten & Prüfung** bündelt laufende Prüfungen und den Verlauf. Der Abgleich berücksichtigt Ausgaben, benachbarte Bände, frühere Korrekturen und die Bildqualität. Die KI ist optional. Bei Podcasts lässt sich eine separate Kurzfassung anfordern.
+- Android 0.4.78 ergänzt beim Abgleich auch Beschreibungen für vorhandene Downloads.
 
 ## English
 
-Continue listening opens the player at your saved position. Press Play to resume. Chapters advance automatically within a book. Playback stops at the end of the last chapter, leaving the other titles in Up Next for you to choose.
-
-The web player preserves your position while loading and offers a retry after connection errors. The server checks for outdated progress and distinguishes intentional restarts from unexpected zero values. The Audilege icon fills more of its space on the Windows taskbar and in the browser.
+- Podcast notes now come from Pinchflat and other feeds. Subscriptions update on refresh, and older standalone imports are checked once per feed. Protected descriptions, audio and playback positions are preserved.
+- Compare sources, mix and match fields, choose book and audiobook covers separately, and undo edits under **Options → Edit metadata**.
+- **Administration → Metadata & review** shows progress and history. Matching considers editions, adjacent volumes, previous corrections and image quality. AI is optional. Podcast summaries can be requested separately.
+- Android 0.4.78 also updates notes for existing downloads during sync.

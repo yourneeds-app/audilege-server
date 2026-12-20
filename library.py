@@ -16,6 +16,7 @@ import zlib
 from lzma import LZMAError
 from xml.etree.ElementTree import ParseError
 import curation
+import metadata_editor
 import abs_completion
 import linked_media
 import maintenance
@@ -258,7 +259,7 @@ class Library:
             (self.data/d).mkdir(exist_ok=True)
         with self.db() as db:
             db.execute("PRAGMA journal_mode=WAL")
-            db.executescript(SCHEMA + curation.SCHEMA + maintenance.SCHEMA + abs_completion.SCHEMA)
+            db.executescript(SCHEMA + curation.SCHEMA + metadata_editor.SCHEMA + maintenance.SCHEMA + abs_completion.SCHEMA)
             db.execute("BEGIN IMMEDIATE")
             db.execute("""INSERT OR IGNORE INTO device_tokens SELECT hash,lower(hex(randomblob(16))),kind
                 FROM tokens WHERE expires>? AND hash NOT IN (SELECT hash FROM device_tokens)""",(time.time(),))
@@ -483,7 +484,7 @@ class Library:
                     old=json.loads(previous["source_tags"])
                     merged=json.loads(active["metadata"])|{"title":active["title"],"author":active["author"]}
                     for key in old.keys() | incoming.keys():
-                        if merged.get(key)==old.get(key):
+                        if key not in merged.get("_protected",[]) and merged.get(key)==old.get(key):
                             if key in incoming:merged[key]=incoming[key]
                             else:merged.pop(key,None)
                     db.execute("UPDATE books SET title=?,author=?,metadata=? WHERE id=?",

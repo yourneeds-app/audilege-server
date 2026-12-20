@@ -20,13 +20,14 @@ function showPodcastGuide(book) {
   guideBody.replaceChildren();
 }
 
-async function seekEpisode(seconds) {
-  if (!publication || current?.id !== guideBook || !Number.isFinite(seconds)) return;
+async function seekEpisode(seconds, bookId=guideBook) {
+  if (!publication || current?.id !== bookId || !Number.isFinite(seconds)) return;
   for (let index = 0; index < publication.sections.length; index++) {
     const duration = partDuration(publication.sections[index]);
     if (seconds < duration) {
       const playing=!media.paused;
       if (chapter !== index) {rememberJump();if(!await setChapter(index))return;}
+      if (current?.id!==bookId) return;
       seekChapter(seconds);
       if(playing&&media.paused)await media.play();
       return;

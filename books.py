@@ -430,5 +430,8 @@ def audio_epub(target, tracks, title, author, *, linked=False, title_folder="", 
                 timings.append(f'<meta property="media:duration" refines="#s{index}">{end-start:.3f}s</meta>')
                 z.writestr(f"{index}.xhtml",f'<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{escape(name)}</title></head><body><h1 id="track">{escape(name)}</h1></body></html>')
                 z.writestr(f"{index}.smil",f'<smil xmlns="http://www.w3.org/ns/SMIL" version="3.0"><body><seq><par><text src="{index}.xhtml#track"/><audio src="{audio}" clipBegin="{start:.3f}s" clipEnd="{end:.3f}s"/></par></seq></body></smil>')
-        z.writestr("book.opf", f'<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">urn:audilege:{target.parent.name}</dc:identifier><dc:title>{escape(title)}</dc:title><dc:creator>{escape(author)}</dc:creator><dc:language>de</dc:language>{"".join(timings)}</metadata><manifest>{"".join(items)}</manifest><spine>{"".join(spine)}</spine></package>')
+        # A new offline copy can show its original notes even before its first catalog sync.
+        notes = ((podcast or {}).get("metadata") or {}).get("description")
+        description = f'<dc:description>{escape(notes)}</dc:description>' if notes else ""
+        z.writestr("book.opf", f'<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">urn:audilege:{target.parent.name}</dc:identifier><dc:title>{escape(title)}</dc:title><dc:creator>{escape(author)}</dc:creator>{description}<dc:language>de</dc:language>{"".join(timings)}</metadata><manifest>{"".join(items)}</manifest><spine>{"".join(spine)}</spine></package>')
     return {k:v for k,v in fields.items() if k not in ("title","author")}

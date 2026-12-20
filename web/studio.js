@@ -9,11 +9,8 @@ function tool(label,fn,cls=""){
 function input(type="text",value=""){const n=el("input");n.type=type;n.value=value;return n;}
 function check(text,checked=false){const n=input("checkbox");n.checked=checked;const l=el("label",null,"check");l.append(n,document.createTextNode(text));return [l,n];}
 function line(...children){const row=el("div",null,"toolrow");row.append(...children);return row;}
-const role=choices([["book",tr("Buchcover")],["audio",tr("Audiocover")]],"book");role.id="coverRole";
-const [resetLabel,resetInput]=check(tr("Eingebettetes Cover wiederherstellen"));resetInput.id="resetCover";
-document.querySelector(".coverEditor").append(labelControl(tr("Verwendung"),role),resetLabel);
 const adminMenu=el("div",null,"adminActions");$("users").querySelector("header").after(adminMenu);
-adminMenu.append(action(tr("Bibliothek prüfen"),aiStudio),action(tr("Speicher & System"),systemStudio));
+adminMenu.append(action(uiLanguage==="de"?"Metadaten & Prüfung":"Metadata & review",aiStudio),action(tr("Speicher & System"),systemStudio));
 function jobTimes(job){
   if(job.state!=="running"||!job.started_at)return "";
   const now=Date.now()/1000;
@@ -57,38 +54,9 @@ adminMenu.append(action(tr("Aufträge"),adminJobs));
 const aiApi=(path,d)=>api("web/admin/ai/"+path,d===undefined?"GET":"POST",d);
 let reviewPoll;
 studio.addEventListener("close",()=>{if(!studio.open){clearTimeout(reviewPoll);studioBody.replaceChildren();}});
-async function aiStudio(){
-  const s=await aiApi("state"),box=sheet(tr("Bibliothek prüfen"),true),cfg=s.config;
-  box.append(tool(tr("KI-Anbieter & Modell"),()=>aiSettings(s)));
-  const scope=choices([["",tr("Gesamte Bibliothek")],...Object.entries(categories).filter(([k])=>books.some(b=>b.category===k)),...books.map(b=>[String(b.id),b.title])],"");
-  box.append(labelControl(tr("Umfang"),scope));
-  const [changedLabel,changed]=check(uiLanguage==="de"?"Neue und geänderte Titel":"New and changed titles",true);box.append(changedLabel);
-  const options=el("div",null,"reviewChecks");box.append(options);
-  const [autoLabel,autoApply]=check(tr("Eindeutige Ergänzungen automatisch übernehmen"),true);box.append(autoLabel);
-  const checks=Object.entries(s.checks).filter(([key])=>cfg.enabled||["metadata","series","names","pair","cover"].includes(key)).map(([key,title])=>{const [l,n]=check(tr(title),true);n.value=key;options.append(l);return n;});
-  const run=tool(tr("Prüfung starten"),async()=>{await aiApi("run",{book:/^\d+$/.test(scope.value)?scope.value:null,category:scope.value in categories?scope.value:null,changed:changed.checked,autoApply:autoApply.checked,checks:checks.filter(n=>n.checked).map(n=>n.value)});await aiStudio();},"primary");
-  box.append(run);
-  const active=s.jobs.find(r=>r.state==="running");
-  if(s.jobs.length){const j=s.jobs[0];box.append(el("p",({running:tr("Prüfung läuft"),done:tr("Prüfung abgeschlossen"),failed:tr("Prüfung unterbrochen")}[j.state])+" · "+j.note));}
-  if(active){run.disabled=true;reviewPoll=setTimeout(()=>{if(studio.open&&studioTitle.textContent===tr("Bibliothek prüfen"))aiStudio().catch(hint);},5000);}
-  const list=el("div",null,"studioRows");box.append(list);
-  const history=el("details"),appliedList=el("div",null,"studioRows");
-  const applied=s.suggestions.filter(p=>p.state==="applied").length;
-  if(applied){history.append(el("summary",tr("Übernommene Änderungen")+" · "+applied),appliedList);box.append(history);}
-  for(const p of s.suggestions){
-    const field=p.kind==="cover"?tr(p.field==="audio"?"Audiocover":"Buchcover"):(metadataFields[p.field]||p.field);
-    const row=el("article"),current=el("small",tr(p.evidence)),value=input("text",p.new);row.append(el("h3",p.title),el("p",tr(s.checks[p.kind])+" · "+field),el("p",tr(p.reason)),current);
-    const mutable=["metadata","series","names"].includes(p.kind);
-    if(mutable){row.append(el("p",tr("Bisher: ")+(p.old||"—")),labelControl(tr("Vorschlag"),value));value.disabled=p.state!=="pending";}
-    else if(p.kind==="cover"){
-      const old=cover(books.find(b=>b.id===p.book),p.field,true),candidate=el("img");candidate.src=p.new;candidate.alt=tr("Covervorschlag");candidate.referrerPolicy="no-referrer";row.append(line(old,candidate));
-    }else row.append(el("p",books.find(b=>String(b.id)===p.new)?.title||p.new));
-    const decide=async action=>{await aiApi("review",{action,id:p.id,value:value.value});await refresh();await aiStudio();};
-    row.append(p.state==="applied"?tool(tr("Rückgängig"),()=>decide("undo")):line(tool(tr("Übernehmen"),()=>decide("approve")),tool(tr("Verwerfen"),()=>decide("reject"))));(p.state==="applied"?appliedList:list).append(row);
-  }
-}
 async function aiSettings(s){
   clearTimeout(reviewPoll);const box=sheet(tr("KI-Anbieter & Modell")),c=s.config;
+  box.append(tool(uiLanguage==="de"?"← Zur Prüfung":"← Back to review",aiStudio));
   const provider=choices(Object.entries(s.providers),c.provider),endpoint=input("url",c.endpoint),model=input("text",c.model),key=input("password");
   key.autocomplete="new-password";const [enabled,n]=check(tr("KI-Prüfungen aktivieren"),c.enabled);
   const [clear,clearKey]=check(tr("Gespeicherten Schlüssel entfernen"));box.append(enabled,labelControl(tr("Anbieter"),provider),labelControl(tr("Serveradresse"),endpoint),labelControl(tr("API-Schlüssel"),key),clear,labelControl(tr("Modell"),model));
